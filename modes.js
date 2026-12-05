@@ -4,7 +4,7 @@
 // ctx: { state: per-game object, loss: centipawns your last move gave away (null at start),
 //        elapsed: ms since the game started }.
 // Optional: start(playerColor) -> start FEN, fen(game) -> FEN shown to Stockfish instead of the real one,
-// group: section on the homepage (default 'Varianten').
+// group: section on the homepage (default 'Varianten'), tag: short label on the homepage thumbnail.
 
 const VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9 };
 
@@ -49,12 +49,12 @@ const startFor = (board, castling) => color => color === 'w'
 
 const MODES = {
   draw: {
-    name: 'Remis-Bot', icon: 'wK',
+    name: 'Remis-Bot', icon: 'wK', tag: '0.00',
     desc: 'Spielt so, dass die Bewertung bei 0.00 bleibt.',
     choose: ms => ({ pick: best(ms, m => -Math.abs(m.score)) }),
   },
   chaos: {
-    name: 'Chaos-Bot', icon: 'bN',
+    name: 'Chaos-Bot', icon: 'bN', tag: '+9 | -9',
     desc: 'Spielt zufällig den besten oder den schlechtesten Zug.',
     choose: ms => {
       const good = Math.random() < 0.5;
@@ -65,17 +65,17 @@ const MODES = {
     },
   },
   greedy: {
-    name: 'Gier-Bot', icon: 'bQ',
+    name: 'Gier-Bot', icon: 'bQ', tag: 'xD',
     desc: 'Schlägt immer die wertvollste Figur, die er kriegen kann. Egal was es kostet.',
     choose: ms => ({ pick: best(ms, m => (VALUE[m.move.captured] || 0) * 1e6 + m.score) }),
   },
   coward: {
-    name: 'Angsthase', icon: 'wP',
+    name: 'Angsthase', icon: 'wP', tag: '0 x',
     desc: 'Schlägt nie eine Figur, außer er muss.',
     choose: ms => ({ pick: bestWhere(ms, m => !m.move.captured) }),
   },
   copycat: {
-    name: 'Nachmacher', icon: 'wB',
+    name: 'Nachmacher', icon: 'wB', tag: 'e4 e5',
     desc: 'Macht deinen letzten Zug gespiegelt nach, wenn das geht. Sonst spielt er normal.',
     choose: (ms, game) => {
       const prev = game.history({ verbose: true }).pop();
@@ -86,17 +86,17 @@ const MODES = {
     },
   },
   king: {
-    name: 'Königswanderer', icon: 'bK',
+    name: 'Königswanderer', icon: 'bK', tag: 'Ke2',
     desc: 'Zieht mit dem König, wann immer es geht.',
     choose: ms => ({ pick: bestWhere(ms, m => m.move.piece === 'k') }),
   },
   pawns: {
-    name: 'Bauernsturm', icon: 'bP',
+    name: 'Bauernsturm', icon: 'bP', tag: 'g4 h4',
     desc: 'Zieht Bauern, solange er Bauern ziehen kann.',
     choose: ms => ({ pick: bestWhere(ms, m => m.move.piece === 'p') }),
   },
   second: {
-    name: 'Zweitbester', icon: 'wR',
+    name: 'Zweitbester', icon: 'wR', tag: '2.',
     desc: 'Spielt nie den besten Zug, immer den zweitbesten.',
     choose: ms => {
       const sorted = [...ms].sort((a, b) => b.score - a.score);
@@ -104,17 +104,17 @@ const MODES = {
     },
   },
   loser: {
-    name: 'Verlierer', icon: 'wQ',
+    name: 'Verlierer', icon: 'wQ', tag: '-M1',
     desc: 'Versucht mit aller Kraft zu verlieren. Spielt immer den schlechtesten Zug.',
     choose: ms => ({ pick: best(ms, m => -m.score) }),
   },
   cat: {
-    name: 'Katz und Maus', icon: 'bB',
+    name: 'Katz und Maus', icon: 'bB', tag: '+5.0',
     desc: 'Hält immer etwa 5 Bauern Vorsprung, setzt dich aber nie matt.',
     choose: ms => ({ pick: best(ms, m => -Math.abs(m.score - 500)) }),
   },
   rollercoaster: {
-    name: 'Achterbahn', icon: 'wN',
+    name: 'Achterbahn', icon: 'wN', tag: '+3 -3',
     desc: 'Will abwechselnd 3 Bauern vorne und 3 Bauern hinten liegen.',
     choose: (ms, game) => {
       const ahead = Math.floor(game.history().length / 2) % 2 === 0;
@@ -125,27 +125,27 @@ const MODES = {
     },
   },
   checker: {
-    name: 'Schachgeber', icon: 'bR',
+    name: 'Schachgeber', icon: 'bR', tag: '+',
     desc: 'Gibt Schach, wann immer es geht.',
     choose: ms => ({ pick: bestWhere(ms, m => /[+#]/.test(m.move.san)) }),
   },
   knights: {
-    name: 'Pferdenarr', icon: 'bN',
+    name: 'Pferdenarr', icon: 'bN', tag: 'Sf3',
     desc: 'Zieht nur mit Springern, solange es geht.',
     choose: ms => ({ pick: bestWhere(ms, m => m.move.piece === 'n') }),
   },
   retreat: {
-    name: 'Rückzieher', icon: 'wB',
+    name: 'Rückzieher', icon: 'wB', tag: 'Lf1',
     desc: 'Zieht Figuren nach hinten, wann immer es geht.',
     choose: ms => ({ pick: bestWhere(ms, m => (rank(m.move.from) - rank(m.move.to)) * (m.move.color === 'w' ? 1 : -1) > 0) }),
   },
   lazy: {
-    name: 'Faulpelz', icon: 'wP',
+    name: 'Faulpelz', icon: 'wP', tag: '1 Feld',
     desc: 'Zieht immer so kurz wie möglich, am liebsten nur ein Feld.',
     choose: ms => ({ pick: best(ms, m => -dist(m.move) * 1e6 + m.score) }),
   },
   collector: {
-    name: 'Sammler', icon: 'bR',
+    name: 'Sammler', icon: 'bR', tag: '15/15',
     desc: 'Setzt dich erst matt, wenn er dir alle Figuren außer dem König abgenommen hat.',
     choose: (ms, game) => {
       const board = game.fen().split(' ')[0];
@@ -155,12 +155,12 @@ const MODES = {
     },
   },
   queenhunter: {
-    name: 'Damenjäger', icon: 'wQ',
+    name: 'Damenjäger', icon: 'wQ', tag: 'xD',
     desc: 'Schlägt deine Dame, sobald er kann. Auch wenn er dafür ein Matt verpasst.',
     choose: ms => ({ pick: bestWhere(ms, m => m.move.captured === 'q') }),
   },
   lightdark: {
-    name: 'Hell und Dunkel', icon: 'wB',
+    name: 'Hell und Dunkel', icon: 'wB', tag: 'hell dunkel',
     desc: 'Zieht abwechselnd auf ein helles und ein dunkles Feld.',
     choose: (ms, game) => {
       const wantDark = ownMoves(game) % 2 === 1;
@@ -168,7 +168,7 @@ const MODES = {
     },
   },
   paranoid: {
-    name: 'Bauernangst', icon: 'bP',
+    name: 'Bauernangst', icon: 'bP', tag: 'B = D',
     desc: 'Hält jeden deiner Bauern für eine Dame.',
     // Show Stockfish your pawns as queens. Its moves are filtered to the real legal ones afterwards.
     fen: game => {
@@ -179,14 +179,14 @@ const MODES = {
     choose: ms => ({ pick: best(ms) }),
   },
   wobbly: {
-    name: 'Wackelkandidat', icon: 'wN', group: 'Stärke',
+    name: 'Wackelkandidat', icon: 'wN', tag: '5 %', group: 'Stärke',
     desc: 'Spielt perfekt, aber patzt bei jedem Zug mit 5 % Wahrscheinlichkeit.',
     choose: ms => Math.random() < 0.05
       ? { pick: best(ms, m => -m.score), note: 'Gepatzt' }
       : { pick: best(ms) },
   },
   wheel: {
-    name: 'Glücksrad', icon: 'bQ', group: 'Stärke',
+    name: 'Glücksrad', icon: 'bQ', tag: '1/2^n', group: 'Stärke',
     desc: 'Spielt den n-besten Zug mit Wahrscheinlichkeit (1/2)^n: halb so oft der beste, ein Viertel der zweitbeste und so weiter.',
     choose: ms => {
       const sorted = [...ms].sort((a, b) => b.score - a.score);
@@ -196,14 +196,14 @@ const MODES = {
     },
   },
   twoface: {
-    name: 'Doppelleben', icon: 'bK', group: 'Stärke',
+    name: 'Doppelleben', icon: 'bK', tag: '0 | 3600', group: 'Stärke',
     desc: 'Wechselt bei jedem Zug zwischen 0 ELO und 3600 ELO.',
     choose: (ms, game) => ownMoves(game) % 2
       ? { pick: best(ms), note: 'Dieser Zug: 3600 ELO' }
       : { pick: ms[Math.floor(Math.random() * ms.length)], note: 'Dieser Zug: 0 ELO' },
   },
   sensitive: {
-    name: 'Mimose', icon: 'wK', group: 'Stärke',
+    name: 'Mimose', icon: 'wK', tag: '-300', group: 'Stärke',
     desc: 'Startet mit 3600 ELO und verliert 300 ELO, wenn du ihm Schach gibst.',
     choose: (ms, game, { state }) => {
       state.elo ??= 3600;
@@ -212,12 +212,12 @@ const MODES = {
     },
   },
   tired: {
-    name: 'Müder Fisch', icon: 'bB', group: 'Stärke',
+    name: 'Müder Fisch', icon: 'bB', tag: '-50', group: 'Stärke',
     desc: 'Startet mit 3600 ELO und verliert mit jedem Zug 50 ELO.',
     choose: (ms, game) => eloMove(ms, 3600 - 50 * ownMoves(game)),
   },
   generous: {
-    name: 'Lernender', icon: 'wR', group: 'Stärke',
+    name: 'Lernender', icon: 'wR', tag: '+200', group: 'Stärke',
     desc: 'Startet mit 200 ELO und wird 200 ELO stärker, wenn du nicht den besten Zug spielst.',
     choose: (ms, game, { state, loss }) => {
       state.elo ??= 200;
@@ -226,12 +226,12 @@ const MODES = {
     },
   },
   latebloomer: {
-    name: 'Spätzünder', icon: 'bN', group: 'Stärke',
+    name: 'Spätzünder', icon: 'bN', tag: '+20/s', group: 'Stärke',
     desc: 'Startet mit 0 ELO und gewinnt pro Sekunde 20 ELO. Nach 3 Minuten spielt er perfekt.',
     choose: (ms, game, { elapsed }) => eloMove(ms, elapsed / 1000 * 20),
   },
   echo: {
-    name: 'Echo', icon: 'wP', group: 'Stärke',
+    name: 'Echo', icon: 'wP', tag: '?? ??', group: 'Stärke',
     desc: 'Spielt genau so gut wie dein letzter Zug. Verlierst du einen Bauern, verliert er auch einen.',
     choose: (ms, game, { loss }) => {
       if (loss == null) return { pick: best(ms) };
@@ -271,19 +271,19 @@ const MODES = {
     choose: ms => ({ pick: byElo(ms, 2000) }),
   },
   pawnarmy: {
-    name: 'Bauernarmee', icon: 'wP', group: 'Herausforderungen',
+    name: 'Bauernarmee', icon: 'wP', tag: '16 B', group: 'Herausforderungen',
     desc: 'Du hast 16 Bauern statt 8. Stockfish spielt mit voller Stärke.',
     start: startFor('rnbqkbnr/pppppppp/8/8/8/PPPPPPPP/PPPPPPPP/RNBQKBNR', 'KQkq'),
     choose: ms => ({ pick: best(ms) }),
   },
   noqueen: {
-    name: 'Ohne Dame', icon: 'bQ', group: 'Herausforderungen',
+    name: 'Ohne Dame', icon: 'bQ', tag: '-D', group: 'Herausforderungen',
     desc: 'Stockfish spielt ohne Dame, aber mit voller Stärke.',
     start: startFor('rnb1kbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR', 'KQkq'),
     choose: ms => ({ pick: best(ms) }),
   },
   knightsonly: {
-    name: 'Nur Springer', icon: 'bN', group: 'Herausforderungen',
+    name: 'Nur Springer', icon: 'bN', tag: '4 S', group: 'Herausforderungen',
     desc: 'Stockfish hat nur König, Bauern und vier Springer. Du hast alles.',
     start: startFor('nn2k1nn/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR', 'KQ'),
     choose: ms => ({ pick: best(ms) }),

@@ -6,40 +6,90 @@
 <title>Stockfish-Bots</title>
 <style>
   * { box-sizing: border-box; }
-  body { margin: 0; min-height: 100vh; background: #302e2b; color: #fff; font: 15px/1.5 "Segoe UI", system-ui, sans-serif;
-         display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; }
-  h1 { font-size: 28px; margin: 0 0 24px; }
-  #sections { width: 100%; max-width: 980px; }
-  h2 { font-size: 18px; margin: 28px 0 10px; }
-  .modes { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
-  a.mode { display: flex; align-items: center; gap: 14px; background: #262522; border-radius: 6px; padding: 14px 16px;
-           color: #fff; text-decoration: none; }
-  a.mode:hover { background: #3c3a37; }
-  a.mode img { width: 44px; height: 44px; flex-shrink: 0; }
-  a.mode b { display: block; font-size: 16px; }
-  a.mode span { color: #9e9c9a; font-size: 13px; }
+  body { margin: 0; background: #262421; color: #fff; font: 14px/1.4 "Segoe UI", Roboto, system-ui, sans-serif; }
+  main { max-width: 1080px; margin: 0 auto; padding: 32px 24px 60px; }
+  h1 { font-size: 26px; font-weight: 800; margin: 0; }
+  h2 { font-size: 22px; font-weight: 800; margin: 40px 0 14px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 22px 16px; }
+
+  a.card { color: #fff; text-decoration: none; }
+  a.card b { display: block; margin-top: 8px; font-size: 13px; font-weight: 700; }
+  a.card > span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+                margin-top: 2px; font-size: 12px; color: #a7a6a2; }
+
+  /* Thumbnail: a cropped piece of a chess board, the bot's piece large on the right, a label on the left. */
+  .thumb { position: relative; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; --l: #ebecd0; --d: #739552;
+           transition: transform .12s, filter .12s; }
+  a.card:hover .thumb { transform: translateY(-2px); filter: brightness(1.08); }
+  .board { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%);
+           display: grid; grid-template-columns: repeat(4, 1fr); }
+  .board i { aspect-ratio: 1; background: var(--l); display: grid; place-items: center; }
+  .board i.d { background: var(--d); }
+  .board i img { width: 90%; }
+  .hero { position: absolute; right: 3%; bottom: -3%; height: 96%; filter: drop-shadow(0 6px 6px rgba(0,0,0,.45)); }
+  .tag { position: absolute; left: 5%; bottom: 9%; background: #f6f6f4; color: #262421; font: 800 17px/1 "Segoe UI", system-ui, sans-serif;
+         padding: 6px 10px; border-radius: 6px; box-shadow: 0 3px 0 rgba(0,0,0,.35); white-space: nowrap; }
+
+  .s-staerke { --l: #f0d9b5; --d: #b58863; }
+  .s-herausforderungen { --l: #efe6f6; --d: #a476c9; }
+  .s-horror { --l: #e4d4b8; --d: #a68462; }
+  .s-horror::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse at 30% 50%, transparent 40%, rgba(0,0,0,.55)); }
+  .s-horror .hero { filter: grayscale(1) contrast(1.4) drop-shadow(0 0 10px rgba(0,0,0,.8)); }
+
+  /* Die Leere: the right side is pitch black, with two eyes. */
+  .m-void .hero { display: none; }
+  .m-void::before { content: ""; position: absolute; top: 0; bottom: 0; right: 0; width: 42%; z-index: 1; background:
+      radial-gradient(circle at 40% 48%, #fff 3%, rgba(255,255,255,.35) 5%, transparent 9%),
+      radial-gradient(circle at 64% 52%, #fff 3%, rgba(255,255,255,.35) 5%, transparent 9%), #000; }
+  /* Die Starre: the piece is frozen. */
+  .m-freeze .hero { filter: grayscale(1) brightness(1.15) drop-shadow(0 0 8px #7cc8ff) drop-shadow(0 0 2px #7cc8ff); }
 </style>
 <script defer src="https://umami.rwpxe.com/script.js" data-website-id="676504f9-946c-4072-85a9-0a032a256ab5"></script>
 </head>
 <body>
+<main>
   <h1>Stockfish-Bots</h1>
   <div id="sections"></div>
+</main>
 <script src="modes.js"></script>
 <script>
   const SECTIONS = ['Varianten', 'Stärke', 'Herausforderungen', 'Horror'];
+  // Black pieces in the left part of every thumbnail (row, column on a 4x3 board).
+  const MOTIF = { '0,1': 'bP', '1,0': 'bK', '1,1': 'bP', '2,0': 'bR', '2,1': 'bN' };
+  const slug = s => s.toLowerCase().replace('ä', 'ae');
+
+  function thumb(id, m, section) {
+    const t = document.createElement('div');
+    t.className = `thumb s-${slug(section)} m-${id}`;
+    let cells = '';
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) {
+      const p = MOTIF[r + ',' + c];
+      cells += `<i class="${(r + c) % 2 ? 'd' : ''}">${p ? `<img src="img/${p}.svg" alt="">` : ''}</i>`;
+    }
+    t.innerHTML = `<div class="board">${cells}</div><img class="hero" src="img/${m.icon}.svg" alt="">`;
+    if (m.tag) {
+      const tag = document.createElement('span');
+      tag.className = 'tag';
+      tag.textContent = m.tag;
+      t.appendChild(tag);
+    }
+    return t;
+  }
+
   for (const section of SECTIONS) {
     const h = document.createElement('h2');
     h.textContent = section;
     const grid = document.createElement('div');
-    grid.className = 'modes';
+    grid.className = 'grid';
     for (const [id, m] of Object.entries(MODES)) {
       if ((m.group || 'Varianten') !== section) continue;
       const a = document.createElement('a');
-      a.className = 'mode';
+      a.className = 'card';
       a.href = 'play.html?mode=' + id;
-      a.innerHTML = `<img src="img/${m.icon}.svg" alt=""><div><b></b><span></span></div>`;
-      a.querySelector('b').textContent = m.name;
-      a.querySelector('span').textContent = m.desc;
+      const name = document.createElement('b'), desc = document.createElement('span');
+      name.textContent = m.name;
+      desc.textContent = m.desc;
+      a.append(thumb(id, m, section), name, desc);
       grid.appendChild(a);
     }
     document.getElementById('sections').append(h, grid);
