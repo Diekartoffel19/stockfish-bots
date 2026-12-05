@@ -10,6 +10,13 @@ Schach im Browser gegen Stockfish, in mehreren Varianten:
 - **Königswanderer**: zieht mit dem König, wann immer es geht.
 - **Bauernsturm**: zieht Bauern, solange es geht.
 - **Zweitbester**: spielt immer den zweitbesten Zug.
+- **Verlierer**: spielt immer den schlechtesten Zug.
+- **Katz und Maus**: hält etwa 5 Bauern Vorsprung, setzt aber nie matt.
+- **Achterbahn**: zielt abwechselnd auf +3 und -3.
+- **Schachgeber**: gibt Schach, wann immer es geht.
+- **Pferdenarr**: zieht mit Springern, solange es geht.
+- **Rückzieher**: zieht Figuren nach hinten, wann immer es geht.
+- **Faulpelz**: zieht immer so kurz wie möglich.
 
 Neue Varianten kommen in `modes.js`.
 

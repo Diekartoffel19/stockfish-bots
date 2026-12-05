@@ -18,6 +18,8 @@ function bestWhere(list, rule) {
 }
 
 const mirror = sq => sq[0] + (9 - +sq[1]);
+const file = sq => sq.charCodeAt(0), rank = sq => +sq[1];
+const dist = m => Math.max(Math.abs(file(m.from) - file(m.to)), Math.abs(rank(m.from) - rank(m.to)));
 
 const MODES = {
   draw: {
@@ -74,5 +76,46 @@ const MODES = {
       const sorted = [...ms].sort((a, b) => b.score - a.score);
       return { pick: sorted[1] || sorted[0] };
     },
+  },
+  loser: {
+    name: 'Verlierer', icon: 'wQ',
+    desc: 'Versucht mit aller Kraft zu verlieren. Spielt immer den schlechtesten Zug.',
+    choose: ms => ({ pick: best(ms, m => -m.score) }),
+  },
+  cat: {
+    name: 'Katz und Maus', icon: 'bB',
+    desc: 'Hält immer etwa 5 Bauern Vorsprung, setzt dich aber nie matt.',
+    choose: ms => ({ pick: best(ms, m => -Math.abs(m.score - 500)) }),
+  },
+  rollercoaster: {
+    name: 'Achterbahn', icon: 'wN',
+    desc: 'Will abwechselnd 3 Bauern vorne und 3 Bauern hinten liegen.',
+    choose: (ms, game) => {
+      const ahead = Math.floor(game.history().length / 2) % 2 === 0;
+      return {
+        pick: best(ms, m => -Math.abs(m.score - (ahead ? 300 : -300))),
+        note: ahead ? 'Ziel: Stockfish 3 Bauern vorne' : 'Ziel: Stockfish 3 Bauern hinten',
+      };
+    },
+  },
+  checker: {
+    name: 'Schachgeber', icon: 'bR',
+    desc: 'Gibt Schach, wann immer es geht.',
+    choose: ms => ({ pick: bestWhere(ms, m => /[+#]/.test(m.move.san)) }),
+  },
+  knights: {
+    name: 'Pferdenarr', icon: 'bN',
+    desc: 'Zieht nur mit Springern, solange es geht.',
+    choose: ms => ({ pick: bestWhere(ms, m => m.move.piece === 'n') }),
+  },
+  retreat: {
+    name: 'Rückzieher', icon: 'wB',
+    desc: 'Zieht Figuren nach hinten, wann immer es geht.',
+    choose: ms => ({ pick: bestWhere(ms, m => (rank(m.move.from) - rank(m.move.to)) * (m.move.color === 'w' ? 1 : -1) > 0) }),
+  },
+  lazy: {
+    name: 'Faulpelz', icon: 'wP',
+    desc: 'Zieht immer so kurz wie möglich, am liebsten nur ein Feld.',
+    choose: ms => ({ pick: best(ms, m => -dist(m.move) * 1e6 + m.score) }),
   },
 };
