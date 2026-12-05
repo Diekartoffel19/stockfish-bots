@@ -1,6 +1,10 @@
-// Bot variants. Each choose() gets every legal move Stockfish scored
+// Bot variants. Each choose(moves, game, ctx) gets every legal move Stockfish scored
 // ({ uci, score from the bot's view in centipawns, move: chess.js verbose move })
 // and returns { pick, note? }.
+// ctx: { state: per-game object, loss: centipawns your last move gave away (null at start),
+//        elapsed: ms since the game started }.
+// Optional: start(playerColor) -> start FEN, fen(game) -> FEN shown to Stockfish instead of the real one,
+// group: section on the homepage (default 'Varianten').
 
 const VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9 };
 
@@ -20,6 +24,27 @@ function bestWhere(list, rule) {
 const mirror = sq => sq[0] + (9 - +sq[1]);
 const file = sq => sq.charCodeAt(0), rank = sq => +sq[1];
 const dist = m => Math.max(Math.abs(file(m.from) - file(m.to)), Math.abs(rank(m.from) - rank(m.to)));
+const dark = sq => (file(sq) - 97 + rank(sq)) % 2 === 1; // a1 is dark
+const ownMoves = game => Math.floor(game.history().length / 2); // moves the bot has made so far
+
+// Play like a given ELO: softmax over scores, the lower the ELO the more random.
+// shortcut: ELO here is a feel, not a calibrated rating.
+function byElo(list, elo) {
+  const temp = Math.max(1, 600 * (1 - Math.min(3600, Math.max(0, elo)) / 3600) ** 2);
+  const cap = s => Math.max(-1500, Math.min(1500, s));
+  const top = Math.max(...list.map(m => cap(m.score)));
+  const w = list.map(m => Math.exp((cap(m.score) - top) / temp));
+  let r = Math.random() * w.reduce((a, b) => a + b);
+  return list.find((m, i) => (r -= w[i]) <= 0) || list[0];
+}
+const eloMove = (list, elo) => ({ pick: byElo(list, elo), note: 'ELO: ' + Math.round(elo) });
+
+// Start positions are written for White = player; flip ranks and colors when the player is Black.
+const swapCase = s => s.replace(/[a-z]/gi, c => c === c.toUpperCase() ? c.toLowerCase() : c.toUpperCase());
+const flipFen = board => swapCase(board.split('/').reverse().join('/'));
+const startFor = (board, castling) => color => color === 'w'
+  ? `${board} w ${castling} - 0 1`
+  : `${flipFen(board)} w ${swapCase(castling).split('').sort().join('')} - 0 1`; // FEN wants KQkq order
 
 const MODES = {
   draw: {
@@ -117,5 +142,118 @@ const MODES = {
     name: 'Faulpelz', icon: 'wP',
     desc: 'Zieht immer so kurz wie möglich, am liebsten nur ein Feld.',
     choose: ms => ({ pick: best(ms, m => -dist(m.move) * 1e6 + m.score) }),
+  },
+  collector: {
+    name: 'Sammler', icon: 'bR',
+    desc: 'Setzt dich erst matt, wenn er dir alle Figuren außer dem König abgenommen hat.',
+    choose: (ms, game) => {
+      const board = game.fen().split(' ')[0];
+      const left = (board.match(game.turn() === 'w' ? /[pnbrq]/g : /[PNBRQ]/g) || []).length;
+      if (!left) return { pick: best(ms), note: 'Jetzt darf er matt setzen' };
+      return { pick: bestWhere(ms, m => !m.move.san.includes('#') && m.score < 50000), note: `Du hast noch ${left} Figuren` };
+    },
+  },
+  queenhunter: {
+    name: 'Damenjäger', icon: 'wQ',
+    desc: 'Schlägt deine Dame, sobald er kann. Auch wenn er dafür ein Matt verpasst.',
+    choose: ms => ({ pick: bestWhere(ms, m => m.move.captured === 'q') }),
+  },
+  lightdark: {
+    name: 'Hell und Dunkel', icon: 'wB',
+    desc: 'Zieht abwechselnd auf ein helles und ein dunkles Feld.',
+    choose: (ms, game) => {
+      const wantDark = ownMoves(game) % 2 === 1;
+      return { pick: bestWhere(ms, m => dark(m.move.to) === wantDark), note: wantDark ? 'Diesmal: dunkles Feld' : 'Diesmal: helles Feld' };
+    },
+  },
+  paranoid: {
+    name: 'Bauernangst', icon: 'bP',
+    desc: 'Hält jeden deiner Bauern für eine Dame.',
+    // Show Stockfish your pawns as queens. Its moves are filtered to the real legal ones afterwards.
+    fen: game => {
+      const [board, turn, castling] = game.fen().split(' ');
+      const fake = turn === 'w' ? board.replace(/p/g, 'q') : board.replace(/P/g, 'Q');
+      return `${fake} ${turn} ${castling} - 0 1`;
+    },
+    choose: ms => ({ pick: best(ms) }),
+  },
+  wobbly: {
+    name: 'Wackelkandidat', icon: 'wN', group: 'Stärke',
+    desc: 'Spielt perfekt, aber patzt bei jedem Zug mit 5 % Wahrscheinlichkeit.',
+    choose: ms => Math.random() < 0.05
+      ? { pick: best(ms, m => -m.score), note: 'Gepatzt' }
+      : { pick: best(ms) },
+  },
+  wheel: {
+    name: 'Glücksrad', icon: 'bQ', group: 'Stärke',
+    desc: 'Spielt den n-besten Zug mit Wahrscheinlichkeit (1/2)^n: halb so oft der beste, ein Viertel der zweitbeste und so weiter.',
+    choose: ms => {
+      const sorted = [...ms].sort((a, b) => b.score - a.score);
+      let n = 0;
+      while (Math.random() < 0.5 && n < sorted.length - 1) n++;
+      return { pick: sorted[n], note: `Platz ${n + 1} von ${sorted.length}` };
+    },
+  },
+  twoface: {
+    name: 'Doppelleben', icon: 'bK', group: 'Stärke',
+    desc: 'Wechselt bei jedem Zug zwischen 0 ELO und 3600 ELO.',
+    choose: (ms, game) => ownMoves(game) % 2
+      ? { pick: best(ms), note: 'Dieser Zug: 3600 ELO' }
+      : { pick: ms[Math.floor(Math.random() * ms.length)], note: 'Dieser Zug: 0 ELO' },
+  },
+  sensitive: {
+    name: 'Mimose', icon: 'wK', group: 'Stärke',
+    desc: 'Startet mit 3600 ELO und verliert 300 ELO, wenn du ihm Schach gibst.',
+    choose: (ms, game, { state }) => {
+      state.elo ??= 3600;
+      if (/[+#]/.test(game.history().slice(-1)[0] || '')) state.elo = Math.max(0, state.elo - 300);
+      return eloMove(ms, state.elo);
+    },
+  },
+  tired: {
+    name: 'Müder Fisch', icon: 'bB', group: 'Stärke',
+    desc: 'Startet mit 3600 ELO und verliert mit jedem Zug 50 ELO.',
+    choose: (ms, game) => eloMove(ms, 3600 - 50 * ownMoves(game)),
+  },
+  generous: {
+    name: 'Lernender', icon: 'wR', group: 'Stärke',
+    desc: 'Startet mit 200 ELO und wird 200 ELO stärker, wenn du nicht den besten Zug spielst.',
+    choose: (ms, game, { state, loss }) => {
+      state.elo ??= 200;
+      if (loss > 50) state.elo = Math.min(3600, state.elo + 200);
+      return eloMove(ms, state.elo);
+    },
+  },
+  latebloomer: {
+    name: 'Spätzünder', icon: 'bN', group: 'Stärke',
+    desc: 'Startet mit 0 ELO und gewinnt pro Sekunde 20 ELO. Nach 3 Minuten spielt er perfekt.',
+    choose: (ms, game, { elapsed }) => eloMove(ms, elapsed / 1000 * 20),
+  },
+  echo: {
+    name: 'Echo', icon: 'wP', group: 'Stärke',
+    desc: 'Spielt genau so gut wie dein letzter Zug. Verlierst du einen Bauern, verliert er auch einen.',
+    choose: (ms, game, { loss }) => {
+      if (loss == null) return { pick: best(ms) };
+      const target = Math.max(...ms.map(m => m.score)) - loss;
+      return { pick: best(ms, m => -Math.abs(m.score - target)), note: `Dein Zug hat ${(loss / 100).toFixed(1)} gekostet, seiner auch` };
+    },
+  },
+  pawnarmy: {
+    name: 'Bauernarmee', icon: 'wP', group: 'Herausforderungen',
+    desc: 'Du hast 16 Bauern statt 8. Stockfish spielt mit voller Stärke.',
+    start: startFor('rnbqkbnr/pppppppp/8/8/8/PPPPPPPP/PPPPPPPP/RNBQKBNR', 'KQkq'),
+    choose: ms => ({ pick: best(ms) }),
+  },
+  noqueen: {
+    name: 'Ohne Dame', icon: 'bQ', group: 'Herausforderungen',
+    desc: 'Stockfish spielt ohne Dame, aber mit voller Stärke.',
+    start: startFor('rnb1kbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR', 'KQkq'),
+    choose: ms => ({ pick: best(ms) }),
+  },
+  knightsonly: {
+    name: 'Nur Springer', icon: 'bN', group: 'Herausforderungen',
+    desc: 'Stockfish hat nur König, Bauern und vier Springer. Du hast alles.',
+    start: startFor('nn2k1nn/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR', 'KQ'),
+    choose: ms => ({ pick: best(ms) }),
   },
 };

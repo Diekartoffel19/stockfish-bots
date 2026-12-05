@@ -17,6 +17,29 @@ Schach im Browser gegen Stockfish, in mehreren Varianten:
 - **Pferdenarr**: zieht mit Springern, solange es geht.
 - **Rückzieher**: zieht Figuren nach hinten, wann immer es geht.
 - **Faulpelz**: zieht immer so kurz wie möglich.
+- **Sammler**: setzt erst matt, wenn du nur noch den König hast.
+- **Damenjäger**: schlägt deine Dame, sobald er kann.
+- **Hell und Dunkel**: zieht abwechselnd auf helle und dunkle Felder.
+- **Bauernangst**: hält deine Bauern für Damen.
+
+Stärke:
+
+- **Wackelkandidat**: perfekt, aber 5 % Patzer-Chance pro Zug.
+- **Glücksrad**: spielt den n-besten Zug mit Wahrscheinlichkeit (1/2)^n.
+- **Doppelleben**: wechselt zwischen 0 und 3600 ELO.
+- **Mimose**: verliert 300 ELO, wenn du Schach gibst.
+- **Müder Fisch**: verliert 50 ELO pro Zug.
+- **Lernender**: gewinnt 200 ELO, wenn du nicht den besten Zug spielst.
+- **Spätzünder**: gewinnt 20 ELO pro Sekunde.
+- **Echo**: spielt so gut wie dein letzter Zug.
+
+Herausforderungen:
+
+- **Bauernarmee**: du hast 16 Bauern.
+- **Ohne Dame**: Stockfish spielt ohne Dame.
+- **Nur Springer**: Stockfish hat nur König, Bauern und vier Springer.
+
+Die ELO-Werte sind grob geschätzt, keine echte Wertung.
 
 Neue Varianten kommen in `modes.js`.
 

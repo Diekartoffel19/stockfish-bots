@@ -9,7 +9,9 @@
   body { margin: 0; min-height: 100vh; background: #302e2b; color: #fff; font: 15px/1.5 "Segoe UI", system-ui, sans-serif;
          display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; }
   h1 { font-size: 28px; margin: 0 0 24px; }
-  .modes { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; width: 100%; max-width: 980px; }
+  #sections { width: 100%; max-width: 980px; }
+  h2 { font-size: 18px; margin: 28px 0 10px; }
+  .modes { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
   a.mode { display: flex; align-items: center; gap: 14px; background: #262522; border-radius: 6px; padding: 14px 16px;
            color: #fff; text-decoration: none; }
   a.mode:hover { background: #3c3a37; }
@@ -21,17 +23,26 @@
 </head>
 <body>
   <h1>Stockfish-Bots</h1>
-  <div class="modes" id="modes"></div>
+  <div id="sections"></div>
 <script src="modes.js"></script>
 <script>
-  for (const [id, m] of Object.entries(MODES)) {
-    const a = document.createElement('a');
-    a.className = 'mode';
-    a.href = 'play.html?mode=' + id;
-    a.innerHTML = `<img src="img/${m.icon}.svg" alt=""><div><b></b><span></span></div>`;
-    a.querySelector('b').textContent = m.name;
-    a.querySelector('span').textContent = m.desc;
-    document.getElementById('modes').appendChild(a);
+  const SECTIONS = ['Varianten', 'Stärke', 'Herausforderungen'];
+  for (const section of SECTIONS) {
+    const h = document.createElement('h2');
+    h.textContent = section;
+    const grid = document.createElement('div');
+    grid.className = 'modes';
+    for (const [id, m] of Object.entries(MODES)) {
+      if ((m.group || 'Varianten') !== section) continue;
+      const a = document.createElement('a');
+      a.className = 'mode';
+      a.href = 'play.html?mode=' + id;
+      a.innerHTML = `<img src="img/${m.icon}.svg" alt=""><div><b></b><span></span></div>`;
+      a.querySelector('b').textContent = m.name;
+      a.querySelector('span').textContent = m.desc;
+      grid.appendChild(a);
+    }
+    document.getElementById('sections').append(h, grid);
   }
 </script>
 </body>

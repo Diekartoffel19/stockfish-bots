@@ -85,11 +85,14 @@ const sf = new Worker(URL.createObjectURL(new Blob(
   ['(' + STOCKFISH_WORKER + ')()'], { type: 'application/javascript' })));
 
 let game, player, selected = null, last = null, thinking = false, scores = {}, skip = 0;
+// Per-game memory for the bots: state (free use), prevEval (bot's score after its last move), started (ms).
+let state, prevEval, started;
+const clampCp = s => Math.max(-2000, Math.min(2000, s));
 
 sf.onmessage = e => {
   const line = typeof e.data === 'string' ? e.data : '';
   const m = line.match(/ score (cp|mate) (-?\d+).* pv (\S+)/);
-  if (m) {
+  if (m && !line.includes('bound')) { // bound lines are search windows, not real scores
     const n = +m[2];
     scores[m[3]] = m[1] === 'cp' ? n : (n > 0 ? 100000 - n : -100000 - n);
   }
@@ -106,10 +109,16 @@ function pickMove() {
   thinking = false;
   // Keep only legal moves: lines from a cancelled search may still arrive after scores were reset.
   const legal = new Map(game.moves({ verbose: true }).map(m => [m.from + m.to + (m.promotion || ''), m]));
-  const moves = Object.entries(scores).filter(([u]) => legal.has(u))
+  let moves = Object.entries(scores).filter(([u]) => legal.has(u))
     .map(([uci, score]) => ({ uci, score, move: legal.get(uci) }));
+  // No usable scores (e.g. a bot that shows Stockfish a fake position): treat every legal move as equal.
+  if (!moves.length) moves = [...legal].map(([uci, move]) => ({ uci, score: 0, move }));
   if (!moves.length) return render();
-  const { pick: { uci, score }, note = '' } = BOT.choose(moves, game);
+  // How many centipawns your last move gave away, seen from the bot's side.
+  const bestNow = Math.max(...moves.map(m => m.score));
+  const loss = prevEval == null ? null : Math.max(0, clampCp(bestNow) - clampCp(prevEval));
+  const { pick: { uci, score }, note = '' } = BOT.choose(moves, game, { state, loss, elapsed: Date.now() - started });
+  prevEval = score;
   $('note').textContent = note;
   game.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || 'q' });
   last = [uci.slice(0, 2), uci.slice(2, 4)];
@@ -130,18 +139,20 @@ function engineMove() {
   if (game.game_over()) return render();
   thinking = true; scores = {};
   render();
-  sf.postMessage('position fen ' + game.fen());
+  sf.postMessage('position fen ' + (BOT.fen ? BOT.fen(game) : game.fen()));
   sf.postMessage(`go depth ${DEPTH} movetime ${MOVETIME}`);
 }
 
 function newGame(color) {
   if (thinking) { skip++; sf.postMessage('stop'); }
-  game = new Chess(); player = color; selected = null; last = null; thinking = false;
+  game = new Chess(BOT.start ? BOT.start(color) : undefined);
+  player = color; selected = null; last = null; thinking = false;
+  state = {}; prevEval = null; started = Date.now();
   $('note').textContent = '';
   sf.postMessage('ucinewgame');
   setEval(0);
   render();
-  if (player === 'b') engineMove();
+  if (game.turn() !== player) engineMove();
 }
 
 function status() {
