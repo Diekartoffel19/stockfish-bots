@@ -25,6 +25,7 @@ const mirror = sq => sq[0] + (9 - +sq[1]);
 const file = sq => sq.charCodeAt(0), rank = sq => +sq[1];
 const dist = m => Math.max(Math.abs(file(m.from) - file(m.to)), Math.abs(rank(m.from) - rank(m.to)));
 const dark = sq => (file(sq) - 97 + rank(sq)) % 2 === 1; // a1 is dark
+const SQUARES = [...'abcdefgh'].flatMap(f => [1, 2, 3, 4, 5, 6, 7, 8].map(r => f + r));
 const ownMoves = game => Math.floor(game.history().length / 2); // moves the bot has made so far
 
 // Play like a given ELO: softmax over scores, the lower the ELO the more random.
@@ -237,6 +238,37 @@ const MODES = {
       const target = Math.max(...ms.map(m => m.score)) - loss;
       return { pick: best(ms, m => -Math.abs(m.score - target)), note: `Dein Zug hat ${(loss / 100).toFixed(1)} gekostet, seiner auch` };
     },
+  },
+  void: {
+    name: 'Die Leere', icon: 'bK', group: 'Horror',
+    desc: 'Du siehst nur die Felder, die deine Figuren erreichen. Der Rest ist dunkel. Etwas schaut zurück.',
+    hideMoves: true,
+    // Squares you can see: your pieces and every square they could move to.
+    visible: (game, player) => {
+      const [board, , castling] = game.fen().split(' ');
+      const view = new Chess();
+      if (!view.load(`${board} ${player} ${castling} - 0 1`)) return null;
+      const seen = new Set();
+      for (const m of view.moves({ verbose: true })) { seen.add(m.from); seen.add(m.to); }
+      for (const sq of SQUARES) if (game.get(sq)?.color === player) seen.add(sq);
+      return seen;
+    },
+    choose: (ms, game, { state }) => {
+      state.eyes = SQUARES[Math.floor(Math.random() * 64)]; // may land on a visible square, then it hides
+      return { pick: byElo(ms, 1500) };
+    },
+  },
+  freeze: {
+    name: 'Die Starre', icon: 'wK', group: 'Horror',
+    desc: 'Vor jedem deiner Züge erstarrt eine deiner Figuren und kann nicht ziehen.',
+    onTurn: (game, { state }) => {
+      const movers = [...new Set(game.moves({ verbose: true }).map(m => m.from))];
+      state.frozen = movers.length > 1 ? movers[Math.floor(Math.random() * movers.length)] : null; // never freeze your only option
+      if (!state.frozen) return 'Diesmal erstarrt nichts';
+      const NAME = { p: 'Bauer', n: 'Springer', b: 'Läufer', r: 'Turm', q: 'Dame', k: 'König' };
+      return `Erstarrt: ${NAME[game.get(state.frozen).type]} auf ${state.frozen}`;
+    },
+    choose: ms => ({ pick: byElo(ms, 2000) }),
   },
   pawnarmy: {
     name: 'Bauernarmee', icon: 'wP', group: 'Herausforderungen',

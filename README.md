@@ -39,6 +39,11 @@ Herausforderungen:
 - **Ohne Dame**: Stockfish spielt ohne Dame.
 - **Nur Springer**: Stockfish hat nur König, Bauern und vier Springer.
 
+Horror:
+
+- **Die Leere**: du siehst nur, was deine Figuren erreichen. Stockfishs Züge bleiben verborgen.
+- **Die Starre**: vor jedem deiner Züge erstarrt eine deiner Figuren.
+
 Die ELO-Werte sind grob geschätzt, keine echte Wertung.
 
 Neue Varianten kommen in `modes.js`.
