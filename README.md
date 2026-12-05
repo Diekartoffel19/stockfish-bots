@@ -16,6 +16,6 @@ Die Seite wählt dann je nach Modus den passenden Zug aus.
 
 ## Drittanbieter
 
-- [Stockfish 10 / stockfish.js](https://github.com/nmrugg/stockfish.js) – GPLv3, siehe `lib/COPYING-stockfish.txt`. `lib/stockfish.js` ist die unveränderte Engine, nur in eine Funktion eingepackt.
-- [chess.js 0.10.3](https://github.com/jhlywa/chess.js) – BSD-2-Clause.
-- Figuren „cburnett“ von Colin M.L. Burnett – CC BY-SA 3.0.
+- [Stockfish 10 / stockfish.js](https://github.com/nmrugg/stockfish.js): GPLv3, siehe `lib/COPYING-stockfish.txt`. `lib/stockfish.js` ist die unveränderte Engine, nur in eine Funktion eingepackt.
+- [chess.js 0.10.3](https://github.com/jhlywa/chess.js): BSD-2-Clause.
+- Figuren „cburnett“ von Colin M.L. Burnett: CC BY-SA 3.0.

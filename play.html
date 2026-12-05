@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Stockfish 0.00 – Remis-Bot</title>
+<title>Stockfish</title>
 <style>
   :root { --sq: min(calc((100vh - 140px) / 8), 9vw); --light: #ebecd0; --dark: #739552; }
   * { box-sizing: border-box; }
@@ -16,7 +16,7 @@
   #evalbar span { position: absolute; left: 0; right: 0; text-align: center; font-size: 10px; font-weight: 700; }
   .col { display: flex; flex-direction: column; gap: 6px; }
   .player { display: flex; align-items: center; gap: 8px; height: 40px; font-weight: 600; }
-  .avatar { width: 36px; height: 36px; border-radius: 3px; display: grid; place-items: center; font-size: 22px; }
+  .avatar { width: 36px; height: 36px; border-radius: 3px; background: #4b4847; }
   .player .sub { font-weight: 400; color: #9e9c9a; font-size: 12px; }
   #board { display: grid; grid-template-columns: repeat(8, var(--sq)); border-radius: 3px; overflow: hidden; user-select: none; touch-action: none; }
   .sq { width: var(--sq); height: var(--sq); position: relative; }
@@ -31,9 +31,9 @@
   .sq.cap::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: calc(var(--sq) * .08) solid rgba(0,0,0,.14); z-index: 3; pointer-events: none; }
   .panel { width: 300px; flex-shrink: 0; height: calc(var(--sq) * 8 + 92px); background: #262522; border-radius: 6px; display: flex; flex-direction: column; overflow: hidden; }
   .panel h1 { margin: 0; padding: 14px; font-size: 16px; text-align: center; background: #21201d; }
-  .panel h1 a { color: #9e9c9a; text-decoration: none; float: left; }
+  .panel h1 a { color: #9e9c9a; text-decoration: none; float: left; font-size: 13px; font-weight: 400; line-height: 22px; }
   #status { padding: 10px 14px 0; color: #c3c2c1; }
-  #note { padding: 4px 14px 10px; font-weight: 700; min-height: 30px; }
+  #note { padding: 4px 14px 10px; color: #9e9c9a; min-height: 30px; }
   #moves { flex: 1; overflow-y: auto; font-size: 14px; }
   #moves div { display: grid; grid-template-columns: 40px 1fr 1fr; padding: 3px 14px; }
   #moves div:nth-child(odd) { background: #2a2926; }
@@ -49,14 +49,14 @@
 <div class="game">
   <div id="evalbar"><div class="b" id="evb" style="height:50%"></div><div class="w"></div><span id="evt"></span></div>
   <div class="col">
-    <div class="player"><div class="avatar" style="background:#4b4847">🐟</div><div>Stockfish<div class="sub" id="sub"></div></div></div>
+    <div class="player"><img class="avatar" src="img/bN.svg" alt=""><div>Stockfish<div class="sub" id="sub"></div></div></div>
     <div id="board"></div>
-    <div class="player"><div class="avatar" style="background:#81b64c">🙂</div><div>Du</div></div>
+    <div class="player"><img class="avatar" src="img/wP.svg" alt=""><div>Du</div></div>
   </div>
 </div>
 <div class="panel">
-  <h1><a href="index.html" title="Startseite">←</a> <span id="title"></span></h1>
-  <div id="status">Lade Engine…</div>
+  <h1><a href="index.html">Zurück</a> <span id="title"></span></h1>
+  <div id="status">Engine wird geladen</div>
   <div id="note"></div>
   <div id="moves"></div>
   <div class="btns">
@@ -73,8 +73,8 @@ const PIECES = 'img/';
 const MODE = new URLSearchParams(location.search).get('mode') === 'chaos' ? 'chaos' : 'draw';
 const $ = id => document.getElementById(id);
 $('title').textContent = MODE === 'chaos' ? 'Chaos-Bot' : 'Remis-Bot';
-$('sub').textContent = MODE === 'chaos' ? 'spielt genial oder katastrophal' : 'hält die Partie bei 0.00';
-document.title = $('title').textContent + ' – Stockfish';
+$('sub').textContent = MODE === 'chaos' ? 'bester oder schlechtester Zug' : 'hält die Bewertung bei 0.00';
+document.title = $('title').textContent + ' | Stockfish';
 
 // file:// pages cannot start workers from files, so start Stockfish from its own source text as a blob.
 const sf = new Worker(URL.createObjectURL(new Blob(
@@ -111,7 +111,7 @@ function pickMove() {
   const top = Math.max(...moves.map(([, s]) => key(s)));
   const cands = moves.filter(([, s]) => key(s) === top);
   const [uci, score] = cands[Math.floor(Math.random() * cands.length)];
-  if (MODE === 'chaos') $('note').textContent = genius ? '✨ Genialer Zug!' : '💥 Katastrophenzug!';
+  if (MODE === 'chaos') $('note').textContent = genius ? 'Letzter Zug: bester Zug' : 'Letzter Zug: schlechtester Zug';
   game.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || 'q' });
   last = [uci.slice(0, 2), uci.slice(2, 4)];
   setEval(game.turn() === 'w' ? -score : score); // engine just moved
@@ -146,10 +146,10 @@ function newGame(color) {
 }
 
 function status() {
-  if (game.in_checkmate()) return game.turn() === player ? 'Schachmatt – du verlierst.' : 'Schachmatt – du gewinnst!';
-  if (game.in_draw() || game.in_stalemate() || game.in_threefold_repetition()) return 'Remis!';
-  if (thinking) return 'Stockfish denkt…';
-  return (game.in_check() ? 'Schach! ' : '') + 'Du bist am Zug.';
+  if (game.in_checkmate()) return game.turn() === player ? 'Schachmatt. Du hast verloren.' : 'Schachmatt. Du hast gewonnen.';
+  if (game.in_draw() || game.in_stalemate() || game.in_threefold_repetition()) return 'Remis.';
+  if (thinking) return 'Stockfish rechnet';
+  return (game.in_check() ? 'Schach. ' : '') + 'Du bist am Zug.';
 }
 
 function render() {

@@ -8,34 +8,26 @@
   * { box-sizing: border-box; }
   body { margin: 0; min-height: 100vh; background: #302e2b; color: #fff; font: 15px/1.5 "Segoe UI", system-ui, sans-serif;
          display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; }
-  h1 { font-size: 32px; margin: 0 0 6px; }
-  p.lead { color: #9e9c9a; margin: 0 0 32px; }
-  .cards { display: flex; flex-wrap: wrap; gap: 20px; justify-content: center; }
-  a.card { width: 300px; background: #262522; border-radius: 10px; padding: 24px; color: #fff; text-decoration: none;
-           display: flex; flex-direction: column; gap: 10px; transition: background .15s, transform .15s; }
-  a.card:hover { background: #3c3a37; transform: translateY(-3px); }
-  .icon { font-size: 44px; }
-  .card h2 { margin: 0; font-size: 20px; }
-  .card p { margin: 0; color: #c3c2c1; flex: 1; }
-  .play { margin-top: 8px; text-align: center; border-radius: 6px; padding: 12px; font-weight: 700;
-          background: #81b64c; box-shadow: 0 4px 0 #45753c; }
+  h1 { font-size: 28px; margin: 0 0 24px; }
+  .modes { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 420px; }
+  a.mode { display: flex; align-items: center; gap: 14px; background: #262522; border-radius: 6px; padding: 14px 16px;
+           color: #fff; text-decoration: none; }
+  a.mode:hover { background: #3c3a37; }
+  a.mode img { width: 44px; height: 44px; }
+  a.mode b { display: block; font-size: 16px; }
+  a.mode span { color: #9e9c9a; font-size: 13px; }
 </style>
 </head>
 <body>
-  <h1>♟ Stockfish-Bots</h1>
-  <p class="lead">Spiele gegen Stockfish – aber nicht so, wie du denkst.</p>
-  <div class="cards">
-    <a class="card" href="play.html?mode=draw">
-      <div class="icon">⚖️</div>
-      <h2>Remis-Bot</h2>
-      <p>Stockfish wählt immer den Zug, der die Bewertung am nächsten an 0.00 hält. Er spielt genau so gut wie du.</p>
-      <div class="play">Spielen</div>
+  <h1>Stockfish-Bots</h1>
+  <div class="modes">
+    <a class="mode" href="play.html?mode=draw">
+      <img src="img/wK.svg" alt="">
+      <div><b>Remis-Bot</b><span>Spielt so, dass die Bewertung bei 0.00 bleibt.</span></div>
     </a>
-    <a class="card" href="play.html?mode=chaos">
-      <div class="icon">🎲</div>
-      <h2>Chaos-Bot</h2>
-      <p>Bei jedem Zug wirft Stockfish eine Münze: entweder der beste Zug der Stellung oder der schlechteste.</p>
-      <div class="play">Spielen</div>
+    <a class="mode" href="play.html?mode=chaos">
+      <img src="img/bN.svg" alt="">
+      <div><b>Chaos-Bot</b><span>Spielt zufällig den besten oder den schlechtesten Zug.</span></div>
     </a>
   </div>
 </body>
