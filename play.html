@@ -49,7 +49,7 @@
 <div class="game">
   <div id="evalbar"><div class="b" id="evb" style="height:50%"></div><div class="w"></div><span id="evt"></span></div>
   <div class="col">
-    <div class="player"><img class="avatar" src="img/bN.svg" alt=""><div>Stockfish<div class="sub" id="sub"></div></div></div>
+    <div class="player"><img class="avatar" id="avatar" alt=""><div>Stockfish<div class="sub" id="sub"></div></div></div>
     <div id="board"></div>
     <div class="player"><img class="avatar" src="img/wP.svg" alt=""><div>Du</div></div>
   </div>
@@ -67,14 +67,17 @@
 
 <script src="lib/chess.min.js"></script>
 <script src="lib/stockfish.js"></script>
+<script src="modes.js"></script>
 <script>
 const DEPTH = 12, MOVETIME = 1500; // search stops at whichever limit comes first
 const PIECES = 'img/';
-const MODE = new URLSearchParams(location.search).get('mode') === 'chaos' ? 'chaos' : 'draw';
+const param = new URLSearchParams(location.search).get('mode');
+const BOT = MODES[Object.hasOwn(MODES, param) ? param : 'draw'];
 const $ = id => document.getElementById(id);
-$('title').textContent = MODE === 'chaos' ? 'Chaos-Bot' : 'Remis-Bot';
-$('sub').textContent = MODE === 'chaos' ? 'bester oder schlechtester Zug' : 'hält die Bewertung bei 0.00';
-document.title = $('title').textContent + ' | Stockfish';
+$('title').textContent = BOT.name;
+$('sub').textContent = BOT.desc;
+$('avatar').src = PIECES + BOT.icon + '.svg';
+document.title = BOT.name + ' | Stockfish';
 
 // file:// pages cannot start workers from files, so start Stockfish from its own source text as a blob.
 const sf = new Worker(URL.createObjectURL(new Blob(
@@ -101,17 +104,12 @@ sf.postMessage('isready');
 function pickMove() {
   thinking = false;
   // Keep only legal moves: lines from a cancelled search may still arrive after scores were reset.
-  const legal = new Set(game.moves({ verbose: true }).map(m => m.from + m.to + (m.promotion || '')));
-  const moves = Object.entries(scores).filter(([u]) => legal.has(u));
+  const legal = new Map(game.moves({ verbose: true }).map(m => [m.from + m.to + (m.promotion || ''), m]));
+  const moves = Object.entries(scores).filter(([u]) => legal.has(u))
+    .map(([uci, score]) => ({ uci, score, move: legal.get(uci) }));
   if (!moves.length) return render();
-  // draw: the move whose evaluation (engine's view) is closest to 0.00.
-  // chaos: coin flip between the best and the worst move.
-  const genius = Math.random() < 0.5;
-  const key = MODE === 'draw' ? s => -Math.abs(s) : genius ? s => s : s => -s;
-  const top = Math.max(...moves.map(([, s]) => key(s)));
-  const cands = moves.filter(([, s]) => key(s) === top);
-  const [uci, score] = cands[Math.floor(Math.random() * cands.length)];
-  if (MODE === 'chaos') $('note').textContent = genius ? 'Letzter Zug: bester Zug' : 'Letzter Zug: schlechtester Zug';
+  const { pick: { uci, score }, note = '' } = BOT.choose(moves, game);
+  $('note').textContent = note;
   game.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || 'q' });
   last = [uci.slice(0, 2), uci.slice(2, 4)];
   setEval(game.turn() === 'w' ? -score : score); // engine just moved

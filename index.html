@@ -9,26 +9,29 @@
   body { margin: 0; min-height: 100vh; background: #302e2b; color: #fff; font: 15px/1.5 "Segoe UI", system-ui, sans-serif;
          display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; }
   h1 { font-size: 28px; margin: 0 0 24px; }
-  .modes { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 420px; }
+  .modes { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 460px; }
   a.mode { display: flex; align-items: center; gap: 14px; background: #262522; border-radius: 6px; padding: 14px 16px;
            color: #fff; text-decoration: none; }
   a.mode:hover { background: #3c3a37; }
-  a.mode img { width: 44px; height: 44px; }
+  a.mode img { width: 44px; height: 44px; flex-shrink: 0; }
   a.mode b { display: block; font-size: 16px; }
   a.mode span { color: #9e9c9a; font-size: 13px; }
 </style>
 </head>
 <body>
   <h1>Stockfish-Bots</h1>
-  <div class="modes">
-    <a class="mode" href="play.html?mode=draw">
-      <img src="img/wK.svg" alt="">
-      <div><b>Remis-Bot</b><span>Spielt so, dass die Bewertung bei 0.00 bleibt.</span></div>
-    </a>
-    <a class="mode" href="play.html?mode=chaos">
-      <img src="img/bN.svg" alt="">
-      <div><b>Chaos-Bot</b><span>Spielt zufällig den besten oder den schlechtesten Zug.</span></div>
-    </a>
-  </div>
+  <div class="modes" id="modes"></div>
+<script src="modes.js"></script>
+<script>
+  for (const [id, m] of Object.entries(MODES)) {
+    const a = document.createElement('a');
+    a.className = 'mode';
+    a.href = 'play.html?mode=' + id;
+    a.innerHTML = `<img src="img/${m.icon}.svg" alt=""><div><b></b><span></span></div>`;
+    a.querySelector('b').textContent = m.name;
+    a.querySelector('span').textContent = m.desc;
+    document.getElementById('modes').appendChild(a);
+  }
+</script>
 </body>
 </html>

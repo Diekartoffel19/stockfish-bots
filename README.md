@@ -1,9 +1,17 @@
 # Stockfish-Bots
 
-Schach im Browser gegen Stockfish, in zwei Varianten:
+Schach im Browser gegen Stockfish, in mehreren Varianten:
 
-- **Remis-Bot**: Stockfish wählt immer den Zug, dessen Bewertung am nächsten an 0.00 liegt.
-- **Chaos-Bot**: Stockfish spielt pro Zug zufällig entweder den besten oder den schlechtesten Zug.
+- **Remis-Bot**: wählt immer den Zug, dessen Bewertung am nächsten an 0.00 liegt.
+- **Chaos-Bot**: spielt pro Zug zufällig den besten oder den schlechtesten Zug.
+- **Gier-Bot**: schlägt immer die wertvollste Figur, die er kriegen kann.
+- **Angsthase**: schlägt nie, außer er muss.
+- **Nachmacher**: spiegelt deinen letzten Zug, wenn das legal ist.
+- **Königswanderer**: zieht mit dem König, wann immer es geht.
+- **Bauernsturm**: zieht Bauern, solange es geht.
+- **Zweitbester**: spielt immer den zweitbesten Zug.
+
+Neue Varianten kommen in `modes.js`.
 
 ## Starten
 
