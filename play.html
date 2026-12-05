@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stockfish 0.00 – Remis-Bot</title>
+<style>
+  :root { --sq: min(calc((100vh - 140px) / 8), 9vw); --light: #ebecd0; --dark: #739552; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: #302e2b; color: #fff; font: 14px/1.4 "Segoe UI", system-ui, sans-serif;
+         display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 16px; padding: 16px; }
+  .game { display: flex; gap: 10px; }
+  #evalbar { width: 22px; background: #403d39; border-radius: 3px; overflow: hidden; position: relative; display: flex; flex-direction: column; }
+  #evalbar .b { background: #403d39; transition: height .4s; }
+  #evalbar .w { background: #fff; flex: 1; }
+  #evalbar span { position: absolute; left: 0; right: 0; text-align: center; font-size: 10px; font-weight: 700; }
+  .col { display: flex; flex-direction: column; gap: 6px; }
+  .player { display: flex; align-items: center; gap: 8px; height: 40px; font-weight: 600; }
+  .avatar { width: 36px; height: 36px; border-radius: 3px; display: grid; place-items: center; font-size: 22px; }
+  .player .sub { font-weight: 400; color: #9e9c9a; font-size: 12px; }
+  #board { display: grid; grid-template-columns: repeat(8, var(--sq)); border-radius: 3px; overflow: hidden; user-select: none; touch-action: none; }
+  .sq { width: var(--sq); height: var(--sq); position: relative; }
+  .sq.l { background: var(--light); } .sq.d { background: var(--dark); }
+  .sq.l.hl { background: #f5f682; } .sq.d.hl { background: #b9ca43; }
+  .sq img { width: 100%; height: 100%; position: relative; z-index: 2; cursor: grab; pointer-events: none; }
+  .sq img.drag { position: fixed; width: var(--sq); height: var(--sq); z-index: 10; cursor: grabbing; }
+  .sq .c { position: absolute; font-size: calc(var(--sq) * .2); font-weight: 700; z-index: 1; }
+  .sq .rk { top: 2px; left: 4px; } .sq .fl { bottom: 1px; right: 4px; }
+  .sq.l .c { color: var(--dark); } .sq.d .c { color: var(--light); }
+  .sq.dot::after { content: ""; position: absolute; inset: 35%; border-radius: 50%; background: rgba(0,0,0,.14); z-index: 3; pointer-events: none; }
+  .sq.cap::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: calc(var(--sq) * .08) solid rgba(0,0,0,.14); z-index: 3; pointer-events: none; }
+  .panel { width: 300px; flex-shrink: 0; height: calc(var(--sq) * 8 + 92px); background: #262522; border-radius: 6px; display: flex; flex-direction: column; overflow: hidden; }
+  .panel h1 { margin: 0; padding: 14px; font-size: 16px; text-align: center; background: #21201d; }
+  .panel h1 a { color: #9e9c9a; text-decoration: none; float: left; }
+  #status { padding: 10px 14px 0; color: #c3c2c1; }
+  #note { padding: 4px 14px 10px; font-weight: 700; min-height: 30px; }
+  #moves { flex: 1; overflow-y: auto; font-size: 14px; }
+  #moves div { display: grid; grid-template-columns: 40px 1fr 1fr; padding: 3px 14px; }
+  #moves div:nth-child(odd) { background: #2a2926; }
+  #moves .n { color: #8b8987; }
+  .btns { display: flex; gap: 8px; padding: 12px; }
+  button { flex: 1; border: 0; border-radius: 6px; padding: 12px 6px; font: 700 14px inherit; cursor: pointer; white-space: nowrap; color: #fff;
+           background: #81b64c; box-shadow: 0 4px 0 #45753c; }
+  button.alt { background: #3c3a37; box-shadow: 0 4px 0 #2a2926; }
+  button:active { transform: translateY(2px); box-shadow: 0 2px 0 #45753c; }
+</style>
+</head>
+<body>
+<div class="game">
+  <div id="evalbar"><div class="b" id="evb" style="height:50%"></div><div class="w"></div><span id="evt"></span></div>
+  <div class="col">
+    <div class="player"><div class="avatar" style="background:#4b4847">🐟</div><div>Stockfish<div class="sub" id="sub"></div></div></div>
+    <div id="board"></div>
+    <div class="player"><div class="avatar" style="background:#81b64c">🙂</div><div>Du</div></div>
+  </div>
+</div>
+<div class="panel">
+  <h1><a href="index.html" title="Startseite">←</a> <span id="title"></span></h1>
+  <div id="status">Lade Engine…</div>
+  <div id="note"></div>
+  <div id="moves"></div>
+  <div class="btns">
+    <button onclick="newGame('w')">Neu als Weiß</button>
+    <button class="alt" onclick="newGame('b')">Neu als Schwarz</button>
+  </div>
+</div>
+
+<script src="lib/chess.min.js"></script>
+<script src="lib/stockfish.js"></script>
+<script>
+const DEPTH = 12, MOVETIME = 1500; // search stops at whichever limit comes first
+const PIECES = 'img/';
+const MODE = new URLSearchParams(location.search).get('mode') === 'chaos' ? 'chaos' : 'draw';
+const $ = id => document.getElementById(id);
+$('title').textContent = MODE === 'chaos' ? 'Chaos-Bot' : 'Remis-Bot';
+$('sub').textContent = MODE === 'chaos' ? 'spielt genial oder katastrophal' : 'hält die Partie bei 0.00';
+document.title = $('title').textContent + ' – Stockfish';
+
+// file:// pages cannot start workers from files, so start Stockfish from its own source text as a blob.
+const sf = new Worker(URL.createObjectURL(new Blob(
+  ['(' + STOCKFISH_WORKER + ')()'], { type: 'application/javascript' })));
+
+let game, player, selected = null, last = null, thinking = false, scores = {}, skip = 0;
+
+sf.onmessage = e => {
+  const line = typeof e.data === 'string' ? e.data : '';
+  const m = line.match(/ score (cp|mate) (-?\d+).* pv (\S+)/);
+  if (m) {
+    const n = +m[2];
+    scores[m[3]] = m[1] === 'cp' ? n : (n > 0 ? 100000 - n : -100000 - n);
+  }
+  if (line.startsWith('bestmove')) {
+    if (skip) { skip--; return; } // answer to a search cancelled by "new game"
+    pickMove();
+  }
+};
+sf.postMessage('uci');
+sf.postMessage('setoption name MultiPV value 500'); // evaluate every legal move
+sf.postMessage('isready');
+
+function pickMove() {
+  thinking = false;
+  // Keep only legal moves: lines from a cancelled search may still arrive after scores were reset.
+  const legal = new Set(game.moves({ verbose: true }).map(m => m.from + m.to + (m.promotion || '')));
+  const moves = Object.entries(scores).filter(([u]) => legal.has(u));
+  if (!moves.length) return render();
+  // draw: the move whose evaluation (engine's view) is closest to 0.00.
+  // chaos: coin flip between the best and the worst move.
+  const genius = Math.random() < 0.5;
+  const key = MODE === 'draw' ? s => -Math.abs(s) : genius ? s => s : s => -s;
+  const top = Math.max(...moves.map(([, s]) => key(s)));
+  const cands = moves.filter(([, s]) => key(s) === top);
+  const [uci, score] = cands[Math.floor(Math.random() * cands.length)];
+  if (MODE === 'chaos') $('note').textContent = genius ? '✨ Genialer Zug!' : '💥 Katastrophenzug!';
+  game.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || 'q' });
+  last = [uci.slice(0, 2), uci.slice(2, 4)];
+  setEval(game.turn() === 'w' ? -score : score); // engine just moved
+  render();
+}
+
+function setEval(white) {
+  const mate = Math.abs(white) > 50000;
+  const pct = mate ? (white > 0 ? 100 : 0) : 50 + 50 * Math.tanh(white / 400);
+  $('evb').style.height = (100 - pct) + '%';
+  const t = $('evt');
+  t.textContent = mate ? 'M' : Math.abs(white / 100).toFixed(1);
+  t.style.cssText = white >= 0 ? 'bottom:4px;color:#403d39' : 'top:4px;color:#fff';
+}
+
+function engineMove() {
+  if (game.game_over()) return render();
+  thinking = true; scores = {};
+  render();
+  sf.postMessage('position fen ' + game.fen());
+  sf.postMessage(`go depth ${DEPTH} movetime ${MOVETIME}`);
+}
+
+function newGame(color) {
+  if (thinking) { skip++; sf.postMessage('stop'); }
+  game = new Chess(); player = color; selected = null; last = null; thinking = false;
+  $('note').textContent = '';
+  sf.postMessage('ucinewgame');
+  setEval(0);
+  render();
+  if (player === 'b') engineMove();
+}
+
+function status() {
+  if (game.in_checkmate()) return game.turn() === player ? 'Schachmatt – du verlierst.' : 'Schachmatt – du gewinnst!';
+  if (game.in_draw() || game.in_stalemate() || game.in_threefold_repetition()) return 'Remis!';
+  if (thinking) return 'Stockfish denkt…';
+  return (game.in_check() ? 'Schach! ' : '') + 'Du bist am Zug.';
+}
+
+function render() {
+  const board = $('board');
+  board.innerHTML = '';
+  const files = 'abcdefgh';
+  const targets = selected ? game.moves({ square: selected, verbose: true }).map(m => m.to) : [];
+  for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
+    const rank = player === 'w' ? 8 - r : r + 1;
+    const file = player === 'w' ? files[f] : files[7 - f];
+    const sq = file + rank;
+    const d = document.createElement('div');
+    d.className = 'sq ' + ((r + f) % 2 ? 'd' : 'l');
+    d.dataset.sq = sq;
+    if (sq === selected || (last && last.includes(sq))) d.classList.add('hl');
+    const p = game.get(sq);
+    if (targets.includes(sq)) d.classList.add(p ? 'cap' : 'dot');
+    if (f === 0) d.innerHTML += `<span class="c rk">${rank}</span>`;
+    if (r === 7) d.innerHTML += `<span class="c fl">${file}</span>`;
+    if (p) {
+      const img = document.createElement('img');
+      img.src = PIECES + p.color + p.type.toUpperCase() + '.svg';
+      img.draggable = false;
+      d.appendChild(img);
+    }
+    board.appendChild(d);
+  }
+  $('status').textContent = status();
+  const h = game.history();
+  let html = '';
+  for (let i = 0; i < h.length; i += 2)
+    html += `<div><span class="n">${i / 2 + 1}.</span><span>${h[i]}</span><span>${h[i + 1] || ''}</span></div>`;
+  const mv = $('moves');
+  mv.innerHTML = html;
+  mv.scrollTop = mv.scrollHeight;
+}
+
+function tryMove(from, to) {
+  if (!game.move({ from, to, promotion: 'q' })) return false;
+  last = [from, to]; selected = null;
+  engineMove();
+  return true;
+}
+
+// Click-to-move and drag-and-drop share one pointer handler.
+const sqAt = e => document.elementFromPoint(e.clientX, e.clientY)?.closest('.sq')?.dataset.sq;
+let drag = null;
+$('board').onpointerdown = e => {
+  const sq = sqAt(e);
+  if (!sq || thinking || game.game_over() || game.turn() !== player) return;
+  if (selected && selected !== sq && tryMove(selected, sq)) return;
+  const p = game.get(sq);
+  selected = p && p.color === player ? sq : null;
+  render();
+  if (!selected) return;
+  const img = document.querySelector(`[data-sq="${sq}"] img`);
+  img.classList.add('drag');
+  drag = { from: sq, img };
+  moveDrag(e);
+};
+function moveDrag(e) {
+  if (!drag) return;
+  const h = drag.img.offsetWidth / 2;
+  drag.img.style.left = e.clientX - h + 'px';
+  drag.img.style.top = e.clientY - h + 'px';
+}
+document.onpointermove = moveDrag;
+document.onpointerup = e => {
+  if (!drag) return;
+  const to = sqAt(e), from = drag.from;
+  drag = null;
+  if (!to || to === from || !tryMove(from, to)) render();
+};
+
+newGame('w');
+</script>
+</body>
+</html>
