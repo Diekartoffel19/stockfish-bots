@@ -17,6 +17,11 @@
   .col { display: flex; flex-direction: column; gap: 6px; }
   .player { display: flex; align-items: center; gap: 8px; height: 40px; font-weight: 600; }
   .avatar { width: 36px; height: 36px; border-radius: 3px; background: #4b4847; }
+  .caps { display: inline-flex; align-items: center; margin-left: 8px; vertical-align: middle; font-weight: 400; color: #9e9c9a; font-size: 12px; }
+  .caps img { width: 18px; height: 18px; }
+  .caps img + img { margin-left: 3px; }
+  .caps img.same { margin-left: -9px; } /* stack pieces of the same kind */
+  .caps b { margin-left: 6px; font-weight: 600; color: #c3c2c1; }
   .player .sub { font-weight: 400; color: #9e9c9a; font-size: 12px; }
   #board { display: grid; grid-template-columns: repeat(8, var(--sq)); border-radius: 3px; overflow: hidden; user-select: none; touch-action: none; }
   .sq { width: var(--sq); height: var(--sq); position: relative; }
@@ -34,6 +39,8 @@
   @keyframes blink { 0%, 92%, 100% { opacity: 1; } 95% { opacity: 0; } }
   .sq.frozen { box-shadow: inset 0 0 0 calc(var(--sq) * .06) #7cc8ff; }
   .sq.frozen img { filter: grayscale(1) brightness(.8) drop-shadow(0 0 4px #7cc8ff); }
+  .sq.hl.fresh { animation: flash 1.2s ease-out; }
+  @keyframes flash { 0%, 40% { box-shadow: inset 0 0 0 calc(var(--sq) * .07) #f7c631; } 100% { box-shadow: inset 0 0 0 0 transparent; } }
   .sq.dot::after { content: ""; position: absolute; inset: 35%; border-radius: 50%; background: rgba(0,0,0,.14); z-index: 3; pointer-events: none; }
   .sq.cap::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: calc(var(--sq) * .08) solid rgba(0,0,0,.14); z-index: 3; pointer-events: none; }
   .panel { width: 300px; flex-shrink: 0; height: calc(var(--sq) * 8 + 92px); background: #262522; border-radius: 6px; display: flex; flex-direction: column; overflow: hidden; }
@@ -66,9 +73,9 @@
 <div class="game">
   <div id="evalbar"><div class="b" id="evb" style="height:50%"></div><div class="w"></div><span id="evt"></span></div>
   <div class="col">
-    <div class="player"><img class="avatar" id="avatar" alt=""><div>Stockfish <span class="rating" id="rating"></span><div class="sub" id="sub"></div></div></div>
+    <div class="player"><img class="avatar" id="avatar" alt=""><div>Stockfish <span class="rating" id="rating"></span><span class="caps" id="capsBot"></span><div class="sub" id="sub"></div></div></div>
     <div id="board"></div>
-    <div class="player"><img class="avatar" src="img/wP.svg" alt=""><div>Du</div></div>
+    <div class="player"><img class="avatar" src="img/wP.svg" alt=""><div>Du <span class="caps" id="capsYou"></span></div></div>
   </div>
 </div>
 <div class="panel">
@@ -92,6 +99,7 @@
 <script>
 const DEPTH = 12, MOVETIME = 1500; // search stops at whichever limit comes first
 const PIECES = 'img/';
+const SLIDE_MS = 500;
 const param = new URLSearchParams(location.search).get('mode');
 const BOT = MODES[Object.hasOwn(MODES, param) ? param : 'draw'];
 const $ = id => document.getElementById(id);
@@ -107,6 +115,7 @@ const sf = new Worker(URL.createObjectURL(new Blob(
 let game, player, selected = null, last = null, thinking = false, scores = {}, skip = 0;
 // Per-game memory for the bots: state (free use), prevEval (bot's score after its last move), started (ms).
 let state, prevEval, started;
+let anim = null; // [from, to] of a move to slide on the next render
 const clampCp = s => Math.max(-2000, Math.min(2000, s));
 
 sf.onmessage = e => {
@@ -142,7 +151,7 @@ function pickMove() {
   prevEval = score;
   setNote(note);
   game.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || 'q' });
-  last = [uci.slice(0, 2), uci.slice(2, 4)];
+  last = anim = [uci.slice(0, 2), uci.slice(2, 4)];
   setEval(game.turn() === 'w' ? -score : score); // engine just moved
   startPlayerTurn();
   render();
@@ -213,6 +222,24 @@ function status() {
   return (game.in_check() ? 'Schach. ' : '') + 'Du bist am Zug.';
 }
 
+// Captured pieces next to each name (taken from the move list), plus the material lead from the board.
+function renderCaptures() {
+  const bot = player === 'w' ? 'b' : 'w';
+  let material = 0; // your pieces minus Stockfish's, in pawns
+  for (const sq of SQUARES) {
+    const p = game.get(sq);
+    if (p && p.type !== 'k') material += (p.color === player ? 1 : -1) * VALUE[p.type];
+  }
+  const history = game.history({ verbose: true });
+  for (const [side, id, lead] of [[player, 'capsYou', material], [bot, 'capsBot', -material]]) {
+    const taken = history.filter(m => m.color === side && m.captured).map(m => m.captured)
+      .sort((a, b) => 'pnbrq'.indexOf(a) - 'pnbrq'.indexOf(b));
+    const victim = side === 'w' ? 'b' : 'w';
+    $(id).innerHTML = taken.map((t, i) => `<img class="${t === taken[i - 1] ? 'same' : ''}" src="${PIECES}${victim}${t.toUpperCase()}.svg" alt="">`).join('')
+      + (lead > 0 ? `<b>+${lead}</b>` : '');
+  }
+}
+
 function render() {
   const board = $('board');
   board.innerHTML = '';
@@ -245,6 +272,7 @@ function render() {
     board.appendChild(d);
   }
   $('status').textContent = status();
+  renderCaptures();
   const h = game.history();
   let html = '';
   // Every start position has White to move, so even indexes are White's moves.
@@ -254,12 +282,30 @@ function render() {
   const mv = $('moves');
   mv.innerHTML = html;
   mv.scrollTop = mv.scrollHeight;
+  if (anim) slide(...anim);
+  anim = null;
 }
 
-function tryMove(from, to) {
+// Slide the piece from its old square to the new one, then flash both squares.
+function slide(from, to) {
+  const a = document.querySelector(`[data-sq="${from}"]`), b = document.querySelector(`[data-sq="${to}"]`);
+  const img = b?.querySelector('img');
+  if (!img || a.classList.contains('fog')) return; // never reveal a hidden square
+  const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+  img.style.transition = 'none';
+  img.style.transform = `translate(${ra.left - rb.left}px, ${ra.top - rb.top}px)`;
+  img.style.zIndex = 5;
+  img.getBoundingClientRect(); // apply the start position before animating
+  img.style.transition = `transform ${SLIDE_MS}ms ease-in-out`;
+  img.style.transform = '';
+  for (const el of [a, b]) el.classList.add('fresh');
+}
+
+function tryMove(from, to, animate = false) {
   if (from === state.frozen) return false;
   if (!game.move({ from, to, promotion: 'q' })) return false;
   last = [from, to]; selected = null;
+  if (animate) anim = [from, to];
   engineMove();
   return true;
 }
@@ -270,7 +316,7 @@ let drag = null;
 $('board').onpointerdown = e => {
   const sq = sqAt(e);
   if (!sq || thinking || game.game_over() || game.turn() !== player) return;
-  if (selected && selected !== sq && tryMove(selected, sq)) return;
+  if (selected && selected !== sq && tryMove(selected, sq, true)) return; // click move: slide it, a dragged piece is already there
   const p = game.get(sq);
   selected = p && p.color === player && sq !== state.frozen ? sq : null;
   render();
