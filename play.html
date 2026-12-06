@@ -39,8 +39,11 @@
   @keyframes blink { 0%, 92%, 100% { opacity: 1; } 95% { opacity: 0; } }
   .sq.frozen { box-shadow: inset 0 0 0 calc(var(--sq) * .06) #7cc8ff; }
   .sq.frozen img { filter: grayscale(1) brightness(.8) drop-shadow(0 0 4px #7cc8ff); }
-  .sq.hl.fresh { animation: flash 1.2s ease-out; }
-  @keyframes flash { 0%, 40% { box-shadow: inset 0 0 0 calc(var(--sq) * .07) #f7c631; } 100% { box-shadow: inset 0 0 0 0 transparent; } }
+  .sq.gaze { box-shadow: inset 0 0 0 999px rgba(190, 20, 20, .22); }
+  .sq.hunted { box-shadow: inset 0 0 0 calc(var(--sq) * .07) #c0392b; }
+  .sq img.monster { z-index: 4; filter: drop-shadow(0 3px 4px rgba(0,0,0,.6)); }
+  .sq img.monster.rage { animation: shake .25s infinite; filter: drop-shadow(0 0 6px #e02020); }
+  @keyframes shake { 0%, 100% { translate: 0 0; } 25% { translate: -2px 1px; } 75% { translate: 2px -1px; } }
   .sq.dot::after { content: ""; position: absolute; inset: 35%; border-radius: 50%; background: rgba(0,0,0,.14); z-index: 3; pointer-events: none; }
   .sq.cap::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: calc(var(--sq) * .08) solid rgba(0,0,0,.14); z-index: 3; pointer-events: none; }
   .panel { width: 300px; flex-shrink: 0; height: calc(var(--sq) * 8 + 92px); background: #262522; border-radius: 6px; display: flex; flex-direction: column; overflow: hidden; }
@@ -99,7 +102,7 @@
 <script>
 const DEPTH = 12, MOVETIME = 1500; // search stops at whichever limit comes first
 const PIECES = 'img/';
-const SLIDE_MS = 500;
+const SLIDE_MS = 250;
 const param = new URLSearchParams(location.search).get('mode');
 const BOT = MODES[Object.hasOwn(MODES, param) ? param : 'draw'];
 const $ = id => document.getElementById(id);
@@ -116,6 +119,37 @@ let game, player, selected = null, last = null, thinking = false, scores = {}, s
 // Per-game memory for the bots: state (free use), prevEval (bot's score after its last move), started (ms).
 let state, prevEval, started;
 let anim = null; // [from, to] of a move to slide on the next render
+let log = [];
+let waiting = false, gameId = 0; // waiting: the monster is about to act // every move played, as chess.js verbose moves (the game object may be rebuilt by a monster)
+const MONSTER = BOT.monster; // optional third party: a single creature on the board that belongs to nobody
+const isOver = () => !!state.over || game.game_over();
+
+// Squares a move passes through or lands on. Nothing may pass the monster's square.
+function path(m) {
+  const r = m.from[1];
+  if (m.flags.includes('k')) return ['f' + r, 'g' + r];
+  if (m.flags.includes('q')) return ['b' + r, 'c' + r, 'd' + r];
+  if (m.piece === 'n') return [m.to];
+  const sq = [], dx = Math.sign(file(m.to) - file(m.from)), dy = Math.sign(rank(m.to) - rank(m.from));
+  let x = file(m.from) - 97, y = rank(m.from) - 1;
+  do { x += dx; y += dy; sq.push(String.fromCharCode(97 + x) + (y + 1)); } while (sq[sq.length - 1] !== m.to);
+  return sq;
+}
+const free = m => !state.mon || !path(m).includes(state.mon.sq);
+// Legal moves that respect the monster; if it blocks everything, it steps aside instead.
+function allowed(opts) {
+  const all = game.moves({ verbose: true, ...opts });
+  return game.moves({ verbose: true }).some(free) ? all.filter(free) : all;
+}
+function played(move) {
+  log.push(move);
+  if (!state.mon) return;
+  MONSTER.onMove?.(state, move);
+  if (move.to === state.mon.sq) { // it had to step aside
+    const empty = SQUARES.filter(s => !game.get(s));
+    state.mon.sq = empty[Math.floor(Math.random() * empty.length)];
+  }
+}
 const clampCp = s => Math.max(-2000, Math.min(2000, s));
 
 sf.onmessage = e => {
@@ -137,7 +171,7 @@ sf.postMessage('isready');
 function pickMove() {
   thinking = false;
   // Keep only legal moves: lines from a cancelled search may still arrive after scores were reset.
-  const legal = new Map(game.moves({ verbose: true }).map(m => [m.from + m.to + (m.promotion || ''), m]));
+  const legal = new Map(allowed().map(m => [m.from + m.to + (m.promotion || ''), m]));
   let moves = Object.entries(scores).filter(([u]) => legal.has(u))
     .map(([uci, score]) => ({ uci, score, move: legal.get(uci) }));
   // No usable scores (e.g. a bot that shows Stockfish a fake position): treat every legal move as equal.
@@ -150,9 +184,28 @@ function pickMove() {
   if (elo != null) setRating(elo);
   prevEval = score;
   setNote(note);
-  game.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || 'q' });
+  played(game.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || 'q' }));
   last = anim = [uci.slice(0, 2), uci.slice(2, 4)];
   setEval(game.turn() === 'w' ? -score : score); // engine just moved
+  if (MONSTER && !isOver()) {
+    waiting = true; // the monster moves next, wait for it
+    render();
+    const id = gameId;
+    return setTimeout(() => id === gameId && monsterTurn(), SLIDE_MS + 500);
+  }
+  startPlayerTurn();
+  render();
+}
+
+// Third party: after every Stockfish move the monster acts. It may kill a piece or end the game.
+function monsterTurn() {
+  const from = state.mon.sq;
+  const res = MONSTER.act(game, state, player) || {};
+  if (res.game) game = res.game;
+  if (res.over) state.over = res.over;
+  if (state.mon.sq !== from) anim = [from, state.mon.sq];
+  waiting = false;
+  setNote(res.note || '');
   startPlayerTurn();
   render();
 }
@@ -179,7 +232,7 @@ for (const [id, cls] of [['optEval', 'no-eval'], ['optElo', 'no-elo']]) {
 }
 
 function startPlayerTurn() {
-  if (!BOT.onTurn || game.game_over()) return;
+  if (!BOT.onTurn || isOver()) return;
   const note = BOT.onTurn(game, { state, player });
   if (note) setNote(note);
 }
@@ -194,7 +247,7 @@ function setEval(white) {
 }
 
 function engineMove() {
-  if (game.game_over()) return render();
+  if (isOver()) return render();
   thinking = true; scores = {};
   render();
   sf.postMessage('position fen ' + (BOT.fen ? BOT.fen(game) : game.fen()));
@@ -205,7 +258,8 @@ function newGame(color) {
   if (thinking) { skip++; sf.postMessage('stop'); }
   game = new Chess(BOT.start ? BOT.start(color) : undefined);
   player = color; selected = null; last = null; thinking = false;
-  state = {}; prevEval = null; started = Date.now();
+  state = {}; prevEval = null; started = Date.now(); log = []; waiting = false; gameId++;
+  MONSTER?.init(game, state, player);
   setNote('');
   setRating(BOT.elo);
   sf.postMessage('ucinewgame');
@@ -216,8 +270,10 @@ function newGame(color) {
 }
 
 function status() {
+  if (state.over) return state.over;
   if (game.in_checkmate()) return game.turn() === player ? 'Schachmatt. Du hast verloren.' : 'Schachmatt. Du hast gewonnen.';
   if (game.in_draw() || game.in_stalemate() || game.in_threefold_repetition()) return 'Remis.';
+  if (waiting) return MONSTER.name + ' ist dran';
   if (thinking) return 'Stockfish rechnet';
   return (game.in_check() ? 'Schach. ' : '') + 'Du bist am Zug.';
 }
@@ -230,7 +286,7 @@ function renderCaptures() {
     const p = game.get(sq);
     if (p && p.type !== 'k') material += (p.color === player ? 1 : -1) * VALUE[p.type];
   }
-  const history = game.history({ verbose: true });
+  const history = log;
   for (const [side, id, lead] of [[player, 'capsYou', material], [bot, 'capsBot', -material]]) {
     const taken = history.filter(m => m.color === side && m.captured).map(m => m.captured)
       .sort((a, b) => 'pnbrq'.indexOf(a) - 'pnbrq'.indexOf(b));
@@ -244,8 +300,9 @@ function render() {
   const board = $('board');
   board.innerHTML = '';
   const files = 'abcdefgh';
-  const targets = selected ? game.moves({ square: selected, verbose: true }).map(m => m.to) : [];
-  const over = game.game_over();
+  const targets = selected ? allowed({ square: selected }).map(m => m.to) : [];
+  const over = isOver();
+  const marks = state.mon && !over ? MONSTER.marks?.(game, state) || {} : {};
   const seen = BOT.visible && !over ? BOT.visible(game, player) : null; // null: whole board visible
   for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
     const rank = player === 'w' ? 8 - r : r + 1;
@@ -259,8 +316,17 @@ function render() {
     if (sq === selected || (!hidden && last && last.includes(sq))) d.classList.add('hl');
     if (sq === state.frozen && !over) d.classList.add('frozen');
     if (hidden && sq === state.eyes) d.innerHTML += '<span class="eyes"></span>';
-    const p = hidden ? null : game.get(sq);
+    const monster = state.mon?.sq === sq;
+    const p = hidden || monster ? null : game.get(sq);
     if (targets.includes(sq)) d.classList.add(p ? 'cap' : 'dot');
+    if (marks[sq]) d.classList.add(marks[sq]);
+    if (monster) {
+      const img = document.createElement('img');
+      img.src = PIECES + state.mon.img + '.svg';
+      img.className = 'monster ' + (state.mon.cls || '');
+      img.draggable = false;
+      d.appendChild(img);
+    }
     if (f === 0) d.innerHTML += `<span class="c rk">${rank}</span>`;
     if (r === 7) d.innerHTML += `<span class="c fl">${file}</span>`;
     if (p) {
@@ -273,7 +339,7 @@ function render() {
   }
   $('status').textContent = status();
   renderCaptures();
-  const h = game.history();
+  const h = log.map(m => m.san);
   let html = '';
   // Every start position has White to move, so even indexes are White's moves.
   const hide = (i, san) => BOT.hideMoves && !over && (i % 2 === 0) === (player === 'b') ? '?' : san;
@@ -286,7 +352,7 @@ function render() {
   anim = null;
 }
 
-// Slide the piece from its old square to the new one, then flash both squares.
+// Slide the piece from its old square to the new one.
 function slide(from, to) {
   const a = document.querySelector(`[data-sq="${from}"]`), b = document.querySelector(`[data-sq="${to}"]`);
   const img = b?.querySelector('img');
@@ -298,12 +364,12 @@ function slide(from, to) {
   img.getBoundingClientRect(); // apply the start position before animating
   img.style.transition = `transform ${SLIDE_MS}ms ease-in-out`;
   img.style.transform = '';
-  for (const el of [a, b]) el.classList.add('fresh');
 }
 
 function tryMove(from, to, animate = false) {
   if (from === state.frozen) return false;
-  if (!game.move({ from, to, promotion: 'q' })) return false;
+  if (!allowed({ square: from }).some(m => m.to === to)) return false;
+  played(game.move({ from, to, promotion: 'q' }));
   last = [from, to]; selected = null;
   if (animate) anim = [from, to];
   engineMove();
@@ -315,7 +381,7 @@ const sqAt = e => document.elementFromPoint(e.clientX, e.clientY)?.closest('.sq'
 let drag = null;
 $('board').onpointerdown = e => {
   const sq = sqAt(e);
-  if (!sq || thinking || game.game_over() || game.turn() !== player) return;
+  if (!sq || thinking || waiting || isOver() || game.turn() !== player) return;
   if (selected && selected !== sq && tryMove(selected, sq, true)) return; // click move: slide it, a dragged piece is already there
   const p = game.get(sq);
   selected = p && p.color === player && sq !== state.frozen ? sq : null;

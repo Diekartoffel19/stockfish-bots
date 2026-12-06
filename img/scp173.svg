@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 45 45">
+  <!-- SCP-173: concrete statue with rebar and spray paint. Own drawing. -->
+  <g stroke="#2b2622" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M12 42.5h21v-2.5H12z" fill="#8f8371"/>
+    <path d="M17.5 40l-.5-6 1.5-.5M27.5 40l.5-6-1.5-.5" fill="none" stroke="#5b4a3a" stroke-width="1.1"/>
+    <path d="M15 40l1.2-11.5Q16.7 23 22.5 22.2 28.3 23 28.8 28.5L30 40z" fill="#b8a98f"/>
+    <path d="M16.6 26.5l-4.3 7.2 1.8 1.4M28.4 26.5l4.3 7.2-1.8 1.4" fill="none" stroke-width="3.2"/>
+    <path d="M16.6 26.5l-4.3 7.2 1.8 1.4M28.4 26.5l4.3 7.2-1.8 1.4" fill="none" stroke="#b8a98f" stroke-width="1.6"/>
+    <path d="M15.2 13.5Q15.2 5.5 22.5 5.2 29.8 5.5 29.8 13.5 29.8 21.3 22.5 21.5 15.2 21.3 15.2 13.5z" fill="#c6b89f"/>
+  </g>
+  <!-- spray paint face and streaks -->
+  <circle cx="19.6" cy="12.3" r="1.9" fill="#3c9a4a"/>
+  <circle cx="25.4" cy="12.3" r="1.9" fill="#3c9a4a"/>
+  <path d="M18.2 16.9q4.3 2.6 8.6 0" fill="none" stroke="#c0392b" stroke-width="1.7" stroke-linecap="round"/>
+  <path d="M18 27.5l8.5 5.2M19.5 33.5l5.5 3.2" fill="none" stroke="#c0392b" stroke-width="1.2" stroke-linecap="round" opacity=".85"/>
+  <path d="M21 24.5l3 1.4" fill="none" stroke="#3c9a4a" stroke-width="1.1" stroke-linecap="round"/>
+  <!-- cracks -->
+  <path d="M27.2 8.2l-1.6 2.4 1 1.2M17 30.5l1.4 1.8" fill="none" stroke="#6b5f4e" stroke-width=".7"/>
+</svg>

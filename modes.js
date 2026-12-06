@@ -5,6 +5,7 @@
 //        elapsed: ms since the game started }.
 // Optional: start(playerColor) -> start FEN, fen(game) -> FEN shown to Stockfish instead of the real one,
 // elo: rough strength shown next to Stockfish (number or text),
+// monster: a creature on the board that belongs to nobody (init, act, marks?, onMove?), see SCP-173 below,
 // group: section on the homepage (default 'Varianten'), tag: short label on the homepage thumbnail.
 
 const VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9 };
@@ -28,6 +29,44 @@ const dist = m => Math.max(Math.abs(file(m.from) - file(m.to)), Math.abs(rank(m.
 const dark = sq => (file(sq) - 97 + rank(sq)) % 2 === 1; // a1 is dark
 const SQUARES = [...'abcdefgh'].flatMap(f => [1, 2, 3, 4, 5, 6, 7, 8].map(r => f + r));
 const ownMoves = game => Math.floor(game.history().length / 2); // moves the bot has made so far
+
+// ---- Helpers for monsters (a third party on the board, see monster below) ----
+const NAME = { p: 'Bauer', n: 'Springer', b: 'Läufer', r: 'Turm', q: 'Dame', k: 'König' };
+const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+const toSq = (x, y) => x >= 0 && x < 8 && y >= 0 && y < 8 ? String.fromCharCode(97 + x) + (y + 1) : null;
+const cheb = (a, b) => Math.max(Math.abs(file(a) - file(b)), Math.abs(rank(a) - rank(b)));
+const pick = list => list[Math.floor(Math.random() * list.length)];
+// Squares from sq in one direction, up to and including the first piece.
+function ray(game, sq, [dx, dy]) {
+  const out = [];
+  let x = file(sq) - 97, y = rank(sq) - 1;
+  for (let s; (s = toSq(x += dx, y += dy));) { out.push(s); if (game.get(s)) break; }
+  return out;
+}
+const firstPiece = (game, sq, dir) => { const r = ray(game, sq, dir); const s = r[r.length - 1]; return s && game.get(s) ? s : null; };
+const pieceAt = (game, sq) => { const p = game.get(sq); return `${p.color === 'w' ? 'weißer' : 'schwarzer'} ${NAME[p.type]} auf ${sq}`; };
+// The game without the piece on sq, or null if that would leave the side not to move in check.
+function withoutPiece(game, sq) {
+  const g = new Chess(game.fen());
+  g.remove(sq);
+  const [board, turn, castling, , half, full] = game.fen().split(' ');
+  const has = (s, t) => { const p = g.get(s); return p && p.color + p.type === t; };
+  const ok = { K: has('e1', 'wk') && has('h1', 'wr'), Q: has('e1', 'wk') && has('a1', 'wr'),
+               k: has('e8', 'bk') && has('h8', 'br'), q: has('e8', 'bk') && has('a8', 'br') };
+  const rights = [...castling].filter(c => ok[c]).join('') || '-';
+  const fen = `${g.fen().split(' ')[0]} ${turn} ${rights} - ${half} ${full}`;
+  const other = new Chess();
+  if (!other.load(fen.replace(` ${turn} `, ` ${turn === 'w' ? 'b' : 'w'} `)) || other.in_check()) return null;
+  const out = new Chess();
+  return out.load(fen) ? out : null;
+}
+// Empty square within `reach` king steps of `from` that is closest to `goal` (passes over pieces).
+function stepToward(game, from, goal, reach) {
+  const options = SQUARES.filter(s => !game.get(s) && cheb(s, from) <= reach);
+  if (!options.length) return from;
+  const d = Math.min(...options.map(s => cheb(s, goal)));
+  return d < cheb(from, goal) ? pick(options.filter(s => cheb(s, goal) === d)) : from;
+}
 
 // Play like a given ELO: softmax over scores, the lower the ELO the more random.
 // shortcut: ELO here is a feel, not a calibrated rating.
@@ -266,10 +305,111 @@ const MODES = {
       const movers = [...new Set(game.moves({ verbose: true }).map(m => m.from))];
       state.frozen = movers.length > 1 ? movers[Math.floor(Math.random() * movers.length)] : null; // never freeze your only option
       if (!state.frozen) return 'Diesmal erstarrt nichts';
-      const NAME = { p: 'Bauer', n: 'Springer', b: 'Läufer', r: 'Turm', q: 'Dame', k: 'König' };
       return `Erstarrt: ${NAME[game.get(state.frozen).type]} auf ${state.frozen}`;
     },
     choose: ms => ({ pick: byElo(ms, 2000) }),
+  },
+  scp173: {
+    name: 'SCP-173', icon: 'scp173', elo: 2000, group: 'Horror', tag: '',
+    desc: 'Die Statue steht auf dem Brett. Sie bewegt sich nur, wenn keine Figur sie ansieht, und beim Blinzeln.',
+    choose: ms => ({ pick: byElo(ms, 2000) }),
+    // SCP-173 (SCP Wiki, Moto42, CC BY-SA 3.0): cannot move while in anyone's line of sight,
+    // so staff warn each other before blinking. It kills by snapping the neck.
+    monster: {
+      name: 'SCP-173',
+      init: (game, state) => {
+        state.mon = { img: 'scp173', sq: pick(SQUARES.filter(s => !game.get(s) && rank(s) >= 4 && rank(s) <= 5)), blink: 3 };
+      },
+      act: (game, state) => {
+        const m = state.mon;
+        const watchers = DIRS.map(d => firstPiece(game, m.sq, d)).filter(Boolean);
+        const blink = --m.blink <= 0;
+        if (blink) m.blink = 3;
+        if (watchers.length && !blink)
+          return { note: `${watchers.length} ${watchers.length === 1 ? 'Figur sieht' : 'Figuren sehen'} SCP-173 an. Blinzeln in ${m.blink} ${m.blink === 1 ? 'Zug' : 'Zügen'}.` };
+        const why = blink ? 'Alle blinzeln.' : 'Niemand sieht hin.';
+        const from = m.sq;
+        // Neck snap: the closest piece within 3 squares (kings are spared, the game needs them).
+        const near = SQUARES.filter(s => game.get(s) && game.get(s).type !== 'k' && cheb(s, from) <= 3)
+          .sort((a, b) => cheb(a, from) - cheb(b, from) || Math.random() - 0.5);
+        for (const v of near) {
+          const g = withoutPiece(game, v);
+          if (!g) continue;
+          const note = `${why} SCP-173 hat ein Genick gebrochen. Opfer: ${pieceAt(game, v)}.`;
+          m.sq = v;
+          return { game: g, note };
+        }
+        const prey = SQUARES.filter(s => game.get(s) && game.get(s).type !== 'k').sort((a, b) => cheb(a, from) - cheb(b, from))[0];
+        if (prey) m.sq = stepToward(game, from, prey, 3);
+        return { note: `${why} Ein kratzendes Geräusch. SCP-173 hat sich bewegt.` };
+      },
+    },
+  },
+  scp096: {
+    name: 'SCP-096', icon: 'scp096', elo: 2000, group: 'Horror', tag: '',
+    desc: 'Läuft an der Wand auf und ab. Wer sein Gesicht sieht, wird gejagt und stirbt, auch ein König.',
+    choose: ms => ({ pick: byElo(ms, 2000) }),
+    // SCP-096 (SCP Wiki, Dr Dan, CC BY-SA 3.0): docile, paces along the east wall of its cell.
+    // Whoever views its face is hunted down after a short delay, nothing stops it. Afterwards it sits for a while.
+    monster: {
+      name: 'SCP-096',
+      init: (game, state) => {
+        state.mon = { img: 'scp096', sq: pick(['h3', 'h4', 'h5', 'h6'].filter(s => !game.get(s))), mode: 'calm', dir: 1 };
+      },
+      face: m => file(m.sq) >= 101 ? [-1, 0] : [1, 0], // looks across the board, away from the nearer wall
+      onMove: (state, move) => {
+        const m = state.mon;
+        if (!m.target) return;
+        if (move.to === m.target) { m.target = null; m.mode = 'calm'; m.cls = ''; } // someone else got the viewer first
+        else if (move.from === m.target) m.target = move.to; // it always knows where the viewer is
+      },
+      marks: (game, state) => {
+        const m = state.mon, out = {};
+        if (m.mode === 'calm') for (const s of ray(game, m.sq, MODES.scp096.monster.face(m))) out[s] = 'gaze';
+        if (m.target) out[m.target] = 'hunted';
+        return out;
+      },
+      act: (game, state, player) => {
+        const m = state.mon, from = m.sq;
+        if (m.mode === 'sit') {
+          if (--m.timer <= 0) m.mode = 'calm';
+          return { note: 'SCP-096 sitzt still da.' };
+        }
+        if (m.mode === 'scream') {
+          m.mode = 'chase';
+          return { note: `SCP-096 schreit und hält sich die Hände vors Gesicht. Gleich rennt es los. Ziel: ${pieceAt(game, m.target)}.` };
+        }
+        if (m.mode === 'chase') {
+          const t = m.target, victim = t && game.get(t);
+          if (!victim) { m.mode = 'calm'; m.target = null; m.cls = ''; return { note: 'SCP-096 beruhigt sich.' }; }
+          if (cheb(from, t) > 4) {
+            m.sq = stepToward(game, from, t, 4);
+            return { note: `SCP-096 rennt. Ziel: ${pieceAt(game, t)}.` };
+          }
+          const what = pieceAt(game, t);
+          m.target = null; m.cls = ''; m.mode = 'sit'; m.timer = 2;
+          if (victim.type === 'k') {
+            m.sq = t;
+            return { over: victim.color === player ? 'SCP-096 hat deinen König getötet. Du hast verloren.' : 'SCP-096 hat Stockfishs König getötet. Du hast gewonnen.' };
+          }
+          const g = withoutPiece(game, t);
+          if (!g) { m.mode = 'chase'; m.target = t; m.cls = 'rage'; return { note: 'SCP-096 steht direkt neben seinem Opfer.' }; }
+          m.sq = t;
+          return { game: g, note: `SCP-096 hat getötet: ${what}. Jetzt sitzt es still.` };
+        }
+        // Calm: one step along its wall, turning at the ends of ranks 3 to 6.
+        let next = toSq(file(from) - 97, rank(from) - 1 + m.dir);
+        if (!next || rank(next) < 3 || rank(next) > 6 || game.get(next)) {
+          m.dir = -m.dir;
+          next = toSq(file(from) - 97, rank(from) - 1 + m.dir);
+        }
+        if (next && rank(next) >= 3 && rank(next) <= 6 && !game.get(next)) m.sq = next;
+        const viewer = firstPiece(game, m.sq, MODES.scp096.monster.face(m));
+        if (!viewer) return { note: 'SCP-096 läuft ruhig an der Wand auf und ab.' };
+        m.mode = 'scream'; m.target = viewer; m.cls = 'rage';
+        return { note: `Sein Gesicht wurde gesehen von: ${pieceAt(game, viewer)}. SCP-096 fängt an zu schreien.` };
+      },
+    },
   },
   pawnarmy: {
     name: 'Bauernarmee', icon: 'wP', elo: 2500, tag: '16 B', group: 'Herausforderungen',

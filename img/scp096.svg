@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 45 45">
+  <!-- SCP-096: pale, thin, very long arms, hands over its face. Own drawing. -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <!-- legs -->
+    <path d="M21 33.5l-1.6 9.3M24 33.5l1.6 9.3" stroke="#2b2622" stroke-width="3.4"/>
+    <path d="M21 33.5l-1.6 9.3M24 33.5l1.6 9.3" stroke="#ecebe5" stroke-width="1.8"/>
+    <!-- body, ribs -->
+    <path d="M18.6 21.3Q22.5 19.6 26.4 21.3L25.2 34.2H19.8z" fill="#ecebe5" stroke="#2b2622" stroke-width="1.3"/>
+    <path d="M20.3 25.5q2.2 1 4.4 0M20.4 28.3q2.1 .9 4.2 0" stroke="#9d9a91" stroke-width=".7"/>
+    <!-- head -->
+    <path d="M17.6 11.8Q17.6 4.6 22.5 4.4 27.4 4.6 27.4 11.8 27.4 18.4 22.5 18.7 17.6 18.4 17.6 11.8z" fill="#f1f0eb" stroke="#2b2622" stroke-width="1.3"/>
+    <!-- long arms: shoulder, far out to the elbow, back up to the face -->
+    <path d="M19 22.3L9.5 31.5 17.2 12.6M26 22.3l9.5 9.2-7.7-18.9" stroke="#2b2622" stroke-width="3.4"/>
+    <path d="M19 22.3L9.5 31.5 17.2 12.6M26 22.3l9.5 9.2-7.7-18.9" stroke="#ecebe5" stroke-width="1.8"/>
+  </g>
+  <!-- hands covering the face -->
+  <path d="M15.8 9.2q2.6-1.2 6 .6l-.4 5.6q-3.4 1.2-5.8-.2z" fill="#ecebe5" stroke="#2b2622" stroke-width="1.1" stroke-linejoin="round"/>
+  <path d="M29.2 9.2q-2.6-1.2-6 .6l.4 5.6q3.4 1.2 5.8-.2z" fill="#ecebe5" stroke="#2b2622" stroke-width="1.1" stroke-linejoin="round"/>
+  <path d="M17 11.2h3.8M17 13h3.8M28 11.2h-3.8M28 13h-3.8" stroke="#9d9a91" stroke-width=".6"/>
+  <!-- open mouth below the hands -->
+  <ellipse cx="22.5" cy="17" rx="1.6" ry="1.1" fill="#2b2622"/>
+</svg>
