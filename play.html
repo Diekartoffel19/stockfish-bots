@@ -53,7 +53,8 @@
   .opts input:checked { background: #81b64c; }
   .opts input:checked::after { left: 16px; }
   body.no-eval #evalbar { visibility: hidden; }
-  body.no-elo #note.elo { visibility: hidden; }
+  body.no-elo #note.elo, body.no-elo .rating { visibility: hidden; }
+  .rating { font-weight: 400; color: #9e9c9a; }
   button { flex: 1; border: 0; border-radius: 6px; padding: 12px 6px; font: 700 14px inherit; cursor: pointer; white-space: nowrap; color: #fff;
            background: #81b64c; box-shadow: 0 4px 0 #45753c; }
   button.alt { background: #3c3a37; box-shadow: 0 4px 0 #2a2926; }
@@ -65,7 +66,7 @@
 <div class="game">
   <div id="evalbar"><div class="b" id="evb" style="height:50%"></div><div class="w"></div><span id="evt"></span></div>
   <div class="col">
-    <div class="player"><img class="avatar" id="avatar" alt=""><div>Stockfish<div class="sub" id="sub"></div></div></div>
+    <div class="player"><img class="avatar" id="avatar" alt=""><div>Stockfish <span class="rating" id="rating"></span><div class="sub" id="sub"></div></div></div>
     <div id="board"></div>
     <div class="player"><img class="avatar" src="img/wP.svg" alt=""><div>Du</div></div>
   </div>
@@ -136,7 +137,8 @@ function pickMove() {
   // How many centipawns your last move gave away, seen from the bot's side.
   const bestNow = Math.max(...moves.map(m => m.score));
   const loss = prevEval == null ? null : Math.max(0, clampCp(bestNow) - clampCp(prevEval));
-  const { pick: { uci, score }, note = '' } = BOT.choose(moves, game, { state, loss, elapsed: Date.now() - started });
+  const { pick: { uci, score }, note = '', elo } = BOT.choose(moves, game, { state, loss, elapsed: Date.now() - started });
+  if (elo != null) setRating(elo);
   prevEval = score;
   setNote(note);
   game.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || 'q' });
@@ -147,6 +149,9 @@ function pickMove() {
 }
 
 // Optional bot hook that changes the rules for your next move (e.g. freezes a piece).
+// Opponent strength next to the name, like on chess sites.
+function setRating(elo) { $('rating').textContent = elo == null ? '' : `(${elo})`; }
+
 function setNote(text) {
   $('note').textContent = text;
   $('note').classList.toggle('elo', text.startsWith('ELO'));
@@ -193,6 +198,7 @@ function newGame(color) {
   player = color; selected = null; last = null; thinking = false;
   state = {}; prevEval = null; started = Date.now();
   setNote('');
+  setRating(BOT.elo);
   sf.postMessage('ucinewgame');
   setEval(0);
   if (game.turn() === player) startPlayerTurn();
