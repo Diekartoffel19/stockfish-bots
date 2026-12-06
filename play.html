@@ -46,6 +46,14 @@
   #moves div:nth-child(odd) { background: #2a2926; }
   #moves .n { color: #8b8987; }
   .btns { display: flex; gap: 8px; padding: 12px; }
+  .opts { display: flex; gap: 18px; padding: 10px 14px; border-top: 1px solid #3a3835; color: #c3c2c1; font-size: 13px; }
+  .opts label { display: flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; }
+  .opts input { appearance: none; width: 30px; height: 16px; border-radius: 8px; background: #4b4847; position: relative; cursor: pointer; margin: 0; transition: background .15s; }
+  .opts input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; transition: left .15s; }
+  .opts input:checked { background: #81b64c; }
+  .opts input:checked::after { left: 16px; }
+  body.no-eval #evalbar { visibility: hidden; }
+  body.no-elo #note.elo { visibility: hidden; }
   button { flex: 1; border: 0; border-radius: 6px; padding: 12px 6px; font: 700 14px inherit; cursor: pointer; white-space: nowrap; color: #fff;
            background: #81b64c; box-shadow: 0 4px 0 #45753c; }
   button.alt { background: #3c3a37; box-shadow: 0 4px 0 #2a2926; }
@@ -67,6 +75,10 @@
   <div id="status">Engine wird geladen</div>
   <div id="note"></div>
   <div id="moves"></div>
+  <div class="opts">
+    <label><input type="checkbox" id="optEval" checked> Bewertungsbalken</label>
+    <label><input type="checkbox" id="optElo" checked> ELO</label>
+  </div>
   <div class="btns">
     <button onclick="newGame('w')">Neu als Weiß</button>
     <button class="alt" onclick="newGame('b')">Neu als Schwarz</button>
@@ -126,7 +138,7 @@ function pickMove() {
   const loss = prevEval == null ? null : Math.max(0, clampCp(bestNow) - clampCp(prevEval));
   const { pick: { uci, score }, note = '' } = BOT.choose(moves, game, { state, loss, elapsed: Date.now() - started });
   prevEval = score;
-  $('note').textContent = note;
+  setNote(note);
   game.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || 'q' });
   last = [uci.slice(0, 2), uci.slice(2, 4)];
   setEval(game.turn() === 'w' ? -score : score); // engine just moved
@@ -135,10 +147,27 @@ function pickMove() {
 }
 
 // Optional bot hook that changes the rules for your next move (e.g. freezes a piece).
+function setNote(text) {
+  $('note').textContent = text;
+  $('note').classList.toggle('elo', text.startsWith('ELO'));
+}
+
+// Display options, remembered between visits.
+for (const [id, cls] of [['optEval', 'no-eval'], ['optElo', 'no-elo']]) {
+  const box = $(id);
+  try { box.checked = localStorage.getItem(id) !== '0'; } catch {}
+  const apply = () => {
+    document.body.classList.toggle(cls, !box.checked);
+    try { localStorage.setItem(id, box.checked ? '1' : '0'); } catch {}
+  };
+  box.onchange = apply;
+  apply();
+}
+
 function startPlayerTurn() {
   if (!BOT.onTurn || game.game_over()) return;
   const note = BOT.onTurn(game, { state, player });
-  if (note) $('note').textContent = note;
+  if (note) setNote(note);
 }
 
 function setEval(white) {
@@ -163,7 +192,7 @@ function newGame(color) {
   game = new Chess(BOT.start ? BOT.start(color) : undefined);
   player = color; selected = null; last = null; thinking = false;
   state = {}; prevEval = null; started = Date.now();
-  $('note').textContent = '';
+  setNote('');
   sf.postMessage('ucinewgame');
   setEval(0);
   if (game.turn() === player) startPlayerTurn();
